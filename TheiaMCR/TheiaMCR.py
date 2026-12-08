@@ -547,7 +547,12 @@ class MCRControl():
                     self.fileLogHandler = rotLogFiles.rotatingLogFiles(MCRControl.log, nameKey=serialPortName)
                     MCRControl.log.debug(f'Log file path {path.split(self.fileLogHandler.filenames[0])[0]}')
                 except Exception as e:
-                    MCRControl.log.error(f'Failed to set up file logging: {e}')
+                    # the OS error text can include the log file path (and the user name) so it is only logged at DEBUG
+                    MCRControl.log.error(f'Failed to set up file logging ({getattr(e, "strerror", None) or type(e).__name__})')
+                    MCRControl.log.debug(f'File logging error: {e}')
+                    # remove the log file handler if it was added before the error (keep other ports' working handlers)
+                    for handler in [h for h in MCRControl.log.handlers if isinstance(h, rotLogFiles.rotatingLogFiles) and getattr(h, 'fileHandle', None) is None]:
+                        MCRControl.log.removeHandler(handler)
                     # Continue without file logging, but don't fail completely
                     self.fileLogHandler = None
 

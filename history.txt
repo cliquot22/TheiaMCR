@@ -6,6 +6,7 @@
                 serial port opened and closed are logged at INFO (were DEBUG)
                 log file path (includes the user name) is logged at DEBUG (was INFO)
                 long rejected argument values and board replies are shortened in log messages
+                log file setup error no longer shows the log file path (user name) above DEBUG; a log file handler without a file is removed
                 TheiaMCR.log is the module logger (TheiaMCR.TheiaMCR.MCRControl) so TheiaMCR.log.setLevel() and addHandler() work
                 README logging section updated
                 added publish-pypi workflow (PyPI trusted publishing with approval) and PyPI integrity check (PY-08)

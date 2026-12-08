@@ -6,6 +6,7 @@ SW-13 logging and error output tests for TheiaMCR (CRA-RA-002).
   logged unless communicationDebugLevel=True.
 """
 
+import builtins
 import contextlib
 import errno
 import io
@@ -204,6 +205,29 @@ class TestNoSensitiveDetail(unittest.TestCase):
         self.assertEqual(stdout.getvalue(), '', 'print() was used')
         self.assertTrue(any('log folder' in r.getMessage() for r in logs.records))
         self.assertNoHomeFolder([r.getMessage() for r in logs.records if r.levelno >= logging.INFO])
+
+    def test_log_file_error_logged_without_path(self):
+        # the log file can't be opened (no permission): the error is logged at ERROR without the file path, the full
+        # error only at DEBUG, the module keeps working without log files, and no broken file handler is left behind
+        realOpen = builtins.open
+        def denyLogFiles(file, *args, **kwargs):
+            if 'TheiaMCR' in str(file) and str(file).endswith('.txt'):
+                raise PermissionError(errno.EACCES, 'Permission denied', str(file))
+            return realOpen(file, *args, **kwargs)
+        rotLogFiles = mcr.TheiaMCR.rotLogFiles
+        with self.assertLogs(LOGGER_NAME, logging.DEBUG) as logs:
+            with patch('serial.Serial', return_value=FakeMCRBoard()), patch.object(rotLogFiles.os, 'makedirs'),                     patch('builtins.open', denyLogFiles):
+                self.MCR = mcr.MCRControl('COM_FILETEST', logFiles=True)
+        self.assertTrue(self.MCR.boardInitialized)
+        self.assertIsNone(self.MCR.fileLogHandler)
+        errors = [r.getMessage() for r in logs.records if r.levelno >= logging.ERROR]
+        self.assertTrue(any('Failed to set up file logging' in m for m in errors), errors)
+        self.assertNoHomeFolder([r.getMessage() for r in logs.records if r.levelno >= logging.INFO])
+        self.assertNoHomeFolder([m.replace('\\\\', '\\') for m in errors])      # the OS error text doubles backslashes
+        debug = [r.getMessage() for r in logs.records if r.levelno == logging.DEBUG]
+        self.assertTrue(any('File logging error' in m and 'Permission denied' in m for m in debug), debug)
+        self.assertFalse([h for h in logging.getLogger(LOGGER_NAME).handlers if isinstance(h, rotLogFiles.rotatingLogFiles)],
+                         'a log file handler without a file was left on the logger')
 
     def test_command_bytes_not_logged_by_default(self):
         with self.assertLogs(LOGGER_NAME, logging.DEBUG) as logs:
