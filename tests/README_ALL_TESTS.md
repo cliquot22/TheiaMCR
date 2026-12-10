@@ -52,7 +52,8 @@ per release, after the release workflows have finished (step 8), for all three r
 ```bash
 python .github/scripts/collect_repo_controls.py --repo cliquot22/TheiaMCR --repo cliquot22/TheiaMCR_C --repo cliquot22/lensIQ --out "<evidence folder>"
 ```
-It creates one `CRA-GHS-00x_<repository>_SW-09_RepoControls_<date>` folder per repository with a `SUMMARY.md`.
+It creates one `CRA-GHS-00x_<repository>_<release>_RepoControls_<date>` folder per repository with a `SUMMARY.md`,
+e.g. `CRA-GHS-002_TheiaMCR_v3.5.3_RepoControls_2026-12-10`.  The release is the `--tag` given, or the latest release.
 Keep these folders in the CRA technical file, not in the repository (`.gitignore` excludes them).
 
 **When the token is needed.**  Only for this script.  Being logged in to the GitHub website does not help: a
@@ -87,7 +88,13 @@ Remove-Item Env:GH_TOKEN
 (`Read-Host -AsSecureString` hides the token and keeps it out of the PowerShell history; the variable only exists
 in that window.)  Or store it once in the GitHub CLI (https://cli.github.com): run `gh auth login`, choose
 *GitHub.com* → *Paste an authentication token*, and paste it.  The CLI keeps it in Windows Credential Manager and
-the script finds it automatically until it expires.
+the script finds it automatically until it expires.  If you logged in to the GitHub CLI through the browser
+instead, add the scope the 2FA check needs once with `gh auth refresh -h github.com -s read:user`.  A token in
+`GH_TOKEN` is always used before the CLI login.
+
+**Reading the result.**  `SUMMARY.md` ends with the overall result and a "Still needed" list.  The PyPI 2FA
+check is always MANUAL (PyPI has no API for it), so the overall result is INCOMPLETE until you add a screenshot
+of https://pypi.org/manage/account/two-factor/ to the evidence folder; with all other checks PASS, SW-09 then passes.
 
 ## What the suite covers
 
@@ -238,7 +245,7 @@ technical file.
      - PY-04, PY-05, PY-07: `cra-evidence-report.html` on the GitHub release (include the Actions run number).
      - PY-06: the SBOM JSON file on the GitHub release and the CRA SBOM document.
      - PY-08: the `CRA-PY08_..._PyPI_Integrity.md` report on the GitHub release (include the Actions run number).
-     - PY-09: the `CRA-GHS-..._SW-09_RepoControls_<date>` evidence folder from `collect_repo_controls.py` (run it
+     - PY-09: the `CRA-GHS-002_TheiaMCR_<release>_RepoControls_<date>` evidence folder from `collect_repo_controls.py` (run it
        now, with the GitHub token), plus the PyPI 2FA screenshot.
      - Manual review items (PY-12, PY-15): record who reviewed what, on which
        version, and the result.

@@ -146,17 +146,18 @@ def permissionsReport(text):
 
 def checkRepository(gh, repo, tag, outRoot):
     name = repo.split('/')[-1]
-    folder = os.path.join(outRoot, f'CRA-GHS-{DOCUMENT_NUMBERS.get(name, "000")}_{name}_SW-09_RepoControls_{date.today()}')
-    ev = Evidence(folder)
-
     status, info = gh.get(f'/repos/{repo}')
     if status != 200:
         sys.exit(f'{repo}: repository not found or not accessible ({status} {info.get("message")})')
     branch = info['default_branch']
-    ev.save('00_repository.json', {k: info.get(k) for k in ('full_name', 'visibility', 'default_branch', 'html_url', 'pushed_at')})
     if tag is None:
         status, latest = gh.get(f'/repos/{repo}/releases/latest')
         tag = latest.get('tag_name') if status == 200 else None
+
+    # evidence folder, e.g. CRA-GHS-002_TheiaMCR_v3.5.3_RepoControls_2026-12-10 (the release is left out if there is none)
+    folder = os.path.join(outRoot, f'CRA-GHS-{DOCUMENT_NUMBERS.get(name, "000")}_{name}_{tag + "_" if tag else ""}RepoControls_{date.today()}')
+    ev = Evidence(folder)
+    ev.save('00_repository.json', {k: info.get(k) for k in ('full_name', 'visibility', 'default_branch', 'html_url', 'pushed_at')})
 
     # 1. branch rules
     _, rules = gh.get(f'/repos/{repo}/rules/branches/{branch}')
@@ -319,7 +320,18 @@ def checkRepository(gh, repo, tag, outRoot):
     lines += [f'| {s} | {c} | {r} | {d} | {f} |' for s, c, r, d, f in ev.rows]
     results = [r for _, _, r, _, _ in ev.rows]
     overall = 'FAIL' if 'FAIL' in results else 'INCOMPLETE' if {'NOT RUN', 'REVIEW', 'MANUAL'} & set(results) else 'PASS'
-    lines += ['', f'**Overall: {overall}**', '',
+    # say what is still needed, so INCOMPLETE is not mistaken for a failed check
+    outstanding = [f'{c} ({r}: {d})' for _, c, r, d, _ in ev.rows if r in ('FAIL', 'NOT RUN', 'REVIEW', 'MANUAL')]
+    if overall == 'INCOMPLETE' and set(results) & {'NOT RUN', 'REVIEW', 'MANUAL'} == {'MANUAL'}:
+        summary = 'all automatic checks passed; add the manual evidence below to complete'
+    elif overall == 'PASS':
+        summary = 'all checks passed'
+    else:
+        summary = 'see the items below'
+    lines += ['', f'**Overall: {overall}** — {summary}', '']
+    if outstanding:
+        lines += ['Still needed:', ''] + [f'- {item}' for item in outstanding]
+    lines += ['',
               'PASS / FAIL: automatic result.  REVIEW: needs a decision.  MANUAL: evidence collected by hand.  '
               'INFO: recorded for the documentation.  NOT RUN: needs a token.  N/A: not applicable.', '']
     ev.save('SUMMARY.md', '\n'.join(lines))
