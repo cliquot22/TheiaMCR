@@ -12,12 +12,12 @@ Revision: 261214
 | `cra-security-report.yml` | `CRA §2(3) Evidence Report` | No (release + manual only) | Yes | No, release-time evidence only |
 | `publish-pypi.yml` | `Build distribution`, `Publish to PyPI`, `Verify published files (PY-08)` | No (release only) | No | No, would publish |
 
-**Gap:** there is no unit-test workflow and no dependency-review workflow. Tests (`tests/run_all_tests.py`, pytest) are not run in CI.
+**Update:** `.github/workflows/tests.yml` (job `unit-tests`, runs on PRs, pushes to main and manually) was added in this PR. Still missing: a dependency-review workflow. `dependabot.yml` only updates the pinned GitHub Actions; it does not check Python dependencies or review a PR's dependency changes.
 
 ## Steps
 
-1. **Add a test workflow** (new PR), e.g. `.github/workflows/tests.yml` with `on: [pull_request, push (main), workflow_dispatch]`, one job named `unit-tests` that installs `.[dev]` and runs `python tests/run_all_tests.py` (pin actions to commit SHAs like the other workflows, PY-09).
-2. **Optional:** add `.github/workflows/dependency-review.yml` using `actions/dependency-review-action` (job `dependency-review`, `on: pull_request`).
+1. **Merge the test workflow** (`tests.yml`, done in this PR; the suite takes about 1 minute).
+2. **Optional, not yet added:** add `.github/workflows/dependency-review.yml` using `actions/dependency-review-action` (job `dependency-review`, `on: pull_request`).
 3. **Make the names appear:** a check only shows in the dropdown after it has run in the repo. Open a PR so the workflows run, or run the new workflow from Actions > *workflow* > Run workflow (only works once `workflow_dispatch` is in the file). CodeQL names appear after the first PR runs it.
 4. **Add the checks:** GitHub > Settings > Rules > Rulesets > `main protection` > *Require status checks to pass* > **Add checks** and pick: `unit-tests`, `Analyze (python)`, `Analyze (actions)` (and `dependency-review` if added). Save.
 5. **Optionally tick** "Require branches to be up to date before merging".
