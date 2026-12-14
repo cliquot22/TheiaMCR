@@ -4,9 +4,11 @@ Repository and release-pipeline controls evidence for the CRA risk assessments (
 
 Collects the GitHub settings for one or more repositories, saves each API response as a file in an evidence
 folder, and writes SUMMARY.md with a result for each check:
-  1. Branch rules: the default branch blocks deletion and force pushes (rulesets or classic protection).
+  1. Branch rules: the default branch blocks deletion and force pushes (rulesets or classic protection); whether
+     changes must go through a pull request with required status checks.
   2. Release run: the workflow runs for the release tag finished successfully on the tagged commit.
-  3. Maintainer 2FA and collaborators: the authenticated account has 2FA on; who has access to the repository.
+  3. Maintainer 2FA and collaborators: the authenticated account has 2FA on; who has access to the repository;
+     PyPI 2FA (manual) only for a repository with a workflow that publishes to PyPI.
   4. Least-privilege tokens: the default workflow token is read-only and can't approve pull requests; every workflow
      sets a top-level `permissions:` block and grants write scopes only to the jobs that need them; secret names
      (never values), with a warning for any PyPI token left over from before trusted publishing.
@@ -181,8 +183,26 @@ def checkRepository(gh, repo, tag, outRoot):
     ev.result('1', f'Branch `{branch}`: deletion and force pushes blocked', 'FAIL' if missing else 'PASS',
               (f'missing: {", ".join(missing)}' if missing else ', '.join(blocked.values())) +
               f'; rules: {", ".join(sorted(ruleTypes)) or "none"}; {classic}', files)
-    ev.result('1', 'Required status checks / pull request review', 'N/A',
-              'not used: single developer, direct pushes to the default branch (see R-08 / single-developer certification)')
+    # pull requests and required checks: ruleset rules, or classic protection
+    requiredChecks = sorted({c.get('context') for r in (rules if isinstance(rules, list) else [])
+                             if r.get('type') == 'required_status_checks'
+                             for c in r.get('parameters', {}).get('required_status_checks', [])} - {None})
+    pullRequests = 'pull_request' in ruleTypes
+    if protectionStatus == 200:
+        requiredChecks = sorted(set(requiredChecks) | set(protection.get('required_status_checks', {}).get('contexts', [])))
+        pullRequests = pullRequests or 'required_pull_request_reviews' in protection
+    if requiredChecks:
+        # a required status check also blocks direct pushes: a new commit has no passing checks yet
+        ev.result('1', f'Branch `{branch}`: changes need passing checks (through a pull request)', 'PASS',
+                  ('pull request required; ' if pullRequests else 'no pull request rule (direct pushes are blocked by '
+                   'the required checks); ') + f'required checks: {", ".join(requiredChecks)}')
+    elif pullRequests:
+        ev.result('1', f'Branch `{branch}`: changes need passing checks (through a pull request)', 'REVIEW',
+                  'pull request required, no required status checks')
+    else:
+        ev.result('1', 'Required status checks / pull request review', 'N/A',
+                  'not required by the branch rules: single developer, direct pushes to the default branch '
+                  '(see R-08 / single-developer certification)')
 
     # 2. release workflow runs
     if tag:
@@ -226,7 +246,12 @@ def checkRepository(gh, repo, tag, outRoot):
         admins = [p['login'] for p in people if p['role_name'] == 'admin']
         ev.result('3', 'Collaborators', 'PASS' if len(people) == 1 and len(admins) == 1 else 'REVIEW',
                   '; '.join(f'{p["login"]} ({p["role_name"]})' for p in people), files)
-    ev.result('3', 'Maintainer 2FA (PyPI)', 'MANUAL', 'screenshot of pypi.org Account settings → Two-factor authentication')
+    workflows = workflowFiles(gh, repo, branch)
+    publishesToPyPI = any(re.search(r'pypi', text, re.IGNORECASE) for text in workflows.values())
+    if publishesToPyPI:
+        ev.result('3', 'Maintainer 2FA (PyPI)', 'MANUAL', 'screenshot of pypi.org Account settings → Two-factor authentication')
+    else:
+        ev.result('3', 'Maintainer 2FA (PyPI)', 'N/A', 'no workflow publishes to PyPI')
 
     # 4. least-privilege workflow tokens
     status, tokenDefaults = gh.get(f'/repos/{repo}/actions/permissions/workflow')
@@ -243,7 +268,6 @@ def checkRepository(gh, repo, tag, outRoot):
                   + ('' if readOnly and noApprove else ' (change under Settings → Actions → General → Workflow permissions)'),
                   files)
 
-    workflows = workflowFiles(gh, repo, branch)
     report = []
     for filename, text in sorted(workflows.items()):
         topLevel, writes = permissionsReport(text)
@@ -346,6 +370,8 @@ def main():
     parser.add_argument('--tag', default=None, help='release tag to check (default: latest release of each repository)')
     parser.add_argument('--out', default='.', help='folder where the evidence folders are created (default: current folder)')
     args = parser.parse_args()
+    if hasattr(sys.stdout, 'reconfigure'):          # the summary has non-ASCII characters (Windows console)
+        sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     token = findToken()
     if not token:
         print('No token found (GH_TOKEN, GITHUB_TOKEN or gh auth login): only the public checks will run.\n')
