@@ -12,7 +12,7 @@ Start by reading the log (see [Logging](logging.md)). Most problems are named th
 | Functions return `-69`, log says *outside range* or *must be a number* | A value is out of range or the wrong type | See [Move the motors: Ranges](move-motors.md#ranges) |
 | Log says *Requested speed (-1) is outside range* at initialization | No `homingSpeed` given | Harmless, the default is used |
 | A move returns `-62` | The board reported a failed move or didn't reply | Check the lens cable. Call `home()` before moving again |
-| The position is off after many moves | The motor hit a hard stop, or went past the PI | Call `home()`. Keep the PI limit on unless you need the full range |
+| The position is off after many moves | The motor hit a hard stop, or went past the PI | Call `home()`. Keep the PI limit on |
 | No INFO messages with `logFiles=False` | The logger level isn't set | `TheiaMCR.log.setLevel(logging.INFO)` |
 | Everything fails after the USB cable was unplugged | The port was lost | See below |
 

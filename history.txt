@@ -1,4 +1,6 @@
 # revision history
+    (not released) bug: the iris homingSpeed was not used, the iris always homed at 100 pps (home() and irisInit())
+                comments: the PI is outside the design range of the motors so there should be no reason to move beyond the PI step
     (not released) documentation (no change to the module code)
                 documentation moved from the GitHub wiki to docs/ (versioned with the code): getting started, guides by task, Python API
                     reference, lens parameters.  The wiki pages link to docs/.  README shortened to an overview with links to docs/
