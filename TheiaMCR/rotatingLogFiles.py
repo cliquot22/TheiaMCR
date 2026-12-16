@@ -15,26 +15,31 @@ _log = logging.getLogger(__name__)
 
 class rotatingLogFiles(logging.Handler):
     '''
-    Create a rotating log file handler that alternates between two log files.
+    Logging handler that alternates between two log files.
 
-    Set up and use:  
-    log = logging.getLogger(__name__)   # set up a logger
-    logging.basicConfig(level=logging.INFO, format='%(levelname)-7s ln:%(lineno)-4d %(module)-18s  %(message)s')    # define the basic log format for streaming console
-    handler = rotatingLogFiles(log)   # create the rotating log file handler
-    # close the files and release the handler when done
-    handler.close()
+    When one file reaches the maximum number of lines the other file is used.  Existing files are continued.
+
+    Example::
+
+        log = logging.getLogger(__name__)
+        handler = rotatingLogFiles(log)     # adds itself to the logger
+        log.info('message')
+        handler.close()                     # close the file and remove the handler
+
+    Attributes:
+        filenames: The two log file paths.
+        maxLogFileLines (int): Maximum number of lines in each file.
     '''
     revision = 'v.1.0.1'
     
     def __init__(self, logger, nameKey:str='', maxLines:int=10000):
         '''
-        This class creates a rotating log file handler that alternates between two log files.
-        ### input:  
-        - logger: the logger instance to which this handler will be added
-        - nameKey: the key to be used in the log file name (default is empty string)
-        - maxLines: the maximum number of lines in each log file before it rotates to the next log file
-        ### public functions:  
-        close(): this closes and cleans the file logging.  This should be called before ending the program.  
+        Open the first log file and add this handler to the logger.  The logger level is set to DEBUG.
+
+        Args:
+            logger: The logger to add this handler to.
+            nameKey: Text used in the file names ``logA-<nameKey>.txt`` and ``logB-<nameKey>.txt``.
+            maxLines: Maximum number of lines in each file.
         '''
         super().__init__()
         self.logger = logger
@@ -63,9 +68,10 @@ class rotatingLogFiles(logging.Handler):
 
     def emit(self, record:str):
         '''
-        Write the log record. 
-        ### input:  
-        - record: the log record to be written to the log file
+        Write a log record to the current file, and change to the other file if it is full.
+
+        Args:
+            record: The log record.
         '''
         # check if the log file is available
         if self.fileHandle is None:
@@ -84,13 +90,15 @@ class rotatingLogFiles(logging.Handler):
     # Find file paths based on development or deployment.  
     def createLogFilenames(self, nameKey:str='') -> list[str]:
         '''
-        Set the base path of the AppData/Local (Windows) or .local/share (Linux) or development folder. 
-        Return 2 log file names for rolling log file.
-        ### input:  
-        - nameKey: the key to be used in the log file name (default is empty string)
-        ### return: 
-        [AppData/Local/TheiaMCR/log/logA.txt, ...logB.txt] or 
-        [.local/share/TheiaMCR/log/logA.txt, ...logB.txt]
+        Create the log folder and the names of the two log files.
+
+        The folder is ``%LOCALAPPDATA%\\TheiaMCR\\log`` in Windows and ``~/.local/share/TheiaMCR/log`` in other systems.
+
+        Args:
+            nameKey: Text used in the file names.  Only the part after the last slash is used.
+
+        Returns:
+            The two file paths, or ``[None, None]`` if the folder could not be created.
         '''
         if os.name == 'nt':  # Windows
             appDataPath = os.getenv('LOCALAPPDATA')
@@ -126,12 +134,10 @@ class rotatingLogFiles(logging.Handler):
 
     def rotate(self):
         '''
-        Close one log file (if it is open) and switch to the other file. 
-        ### return:  
-        [  
-        - file handle,  
-        - line number  
-        ]
+        Change to the other log file, and clear it if it is full.
+
+        Returns:
+            The open file and its number of lines.
         '''
         self.currentLogFileNum = 1 - self.currentLogFileNum
         handle, length = self.openLogFile(self.filenames[self.currentLogFileNum])
@@ -143,14 +149,13 @@ class rotatingLogFiles(logging.Handler):
 
     def openLogFile(self, filename:str):
         '''
-        Open the log file.  
-        ### input:  
-        - filename: the file path to open
-        ### return:  
-        [  
-        - file handle,  
-        - line number  
-        ]
+        Open a log file, and create it if it does not exist.
+
+        Args:
+            filename: Path of the file.
+
+        Returns:
+            The open file and its number of lines, or ``(None, -1)`` if the file can't be read or deleted.
         '''
         # Check if file exists
         if not os.path.exists(filename):
@@ -178,9 +183,7 @@ class rotatingLogFiles(logging.Handler):
         return handle, logLength
     
     def close(self):
-        ''' 
-        Close logging file handles and remove handler from logger.
-        '''
+        '''Close the log file and remove this handler from the logger.'''
         self.acquire()
         try:
             if self.fileHandle:

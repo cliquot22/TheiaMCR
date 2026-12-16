@@ -1,0 +1,35 @@
+# .github/workflows/tests.yml
+#
+# Runs the unit tests on every pull request and push to main, and on demand (Actions > Unit tests > Run workflow).
+# The job name `unit-tests` is the check to require in the `main protection` ruleset (CRA-CT-002 CT-05).
+# Actions are pinned to a commit (PY-09); the version is in the comment.
+
+name: Unit tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    name: unit-tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0   # v7.1.0
+        with:
+          python-version: '3.x'
+
+      - name: Install
+        run: python -m pip install ".[dev]"
+
+      - name: Run tests
+        run: python tests/run_all_tests.py

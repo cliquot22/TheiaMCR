@@ -106,6 +106,7 @@ of https://pypi.org/manage/account/two-factor/ to the evidence folder; with all 
 | `test_no_unintended_motion.py` | 13 | No motor move command on import, on `MCRControl()` creation, on motor init without homing, on `close()`, or on error paths; only the firmware-version request is sent before the board is identified; no reply, a different device, a wrong-format reply or firmware older than 5 leaves the module not initialized without an exception, and nothing more is sent | PY-11, PY-16 (cases a and b) |
 | `test_robustness.py` | 9 | Rapid repeated calls, memory growth, board not replying, USB cable unplugged between and during commands, recovery after reconnect | PY-10 |
 | `test_logging.py` | 16 | Connect, disconnect, close and rejected-command events are logged at the expected level; handlers are added only to the module's own logger, never to the root logger; no user name or home folder in messages at INFO and above; log folder and log file errors use logging, not `print()`, and show no path above DEBUG; long values are shortened; board command bytes not logged by default | PY-13 (with the review record) |
+| `test_docs.py` | 5 | The documentation matches the module: the Python examples in `docs/` and the README run against the simulated board, documented signatures match, every public function has a complete docstring and is in the API reference, links work | none (documentation) |
 
 `mock_mcr_board.py` is not a test file.  It is the simulated board used by the newer tests: it replies to each
 command at the byte level, records every command written, and can simulate an unplugged cable.  Because the
@@ -122,7 +123,7 @@ Not covered by this suite (evidence comes from elsewhere):
 - PY-13: the unit tests above plus a review record of every log and print message.
 - PY-16 case (c), a reassigned or renamed port: manual test with a real board.
 - PY-14: not applicable (the module loads no calibration or configuration files).
-- Multi-threaded use: the module is not thread-safe (see the main README), so this is not tested.
+- Multi-threaded use: the module is not thread-safe (see `docs/guides/troubleshooting.md`), so this is not tested.
 
 ## Where to find the results
 
@@ -160,7 +161,7 @@ Work through these in order:
 3. **`FAIL` (an assertion did not hold).**  Decide whether the module's behavior changed on purpose:
    - **Not on purpose:** it is a regression.  Fix the module.
    - **On purpose** (for example a new speed range or a new parameter limit): update the test to the new
-     behavior, record the change in `history.txt`, and update the main README if the public behavior changed.
+     behavior, record the change in `history.txt`, and update the docstring and `docs/` if the public behavior changed.
    - Never change a test only to make it pass.  The test is the evidence that the requirement is met.
 
 4. **Timing or memory tests in `test_robustness.py`.**

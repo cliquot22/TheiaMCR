@@ -1,0 +1,56 @@
+# Website version of docs/ (MkDocs Material, with a page made from the docstrings).  Not published at present.
+#
+# Preview:  pip install mkdocs-material "mkdocstrings[python]" markdown-callouts
+#           mkdocs serve            (or `mkdocs build --strict` to check it; output in build/site)
+
+site_name: TheiaMCR
+site_description: Python module for the Theia Technologies MCR motor control boards
+repo_url: https://github.com/cliquot22/TheiaMCR
+edit_uri: edit/main/docs/
+docs_dir: docs
+site_dir: build/site
+copyright: Copyright 2023-2026 Theia Technologies
+
+theme:
+  name: material
+  features:
+    - content.code.copy
+    - navigation.sections
+
+nav:
+  - Home: README.md
+  - Getting started: getting-started.md
+  - Guides:
+      - Connect and initialize: guides/connect-and-initialize.md
+      - Move the motors: guides/move-motors.md
+      - Switch the IR filter: guides/ir-filter.md
+      - Logging: guides/logging.md
+      - Board information: guides/board-information.md
+      - Motor settings: guides/motor-settings.md
+      - Troubleshooting: guides/troubleshooting.md
+  - Reference:
+      - Python API: reference/python-api.md
+      - Docstrings: reference/docstrings.md
+      - Lens parameters: lens-parameters.md
+
+markdown_extensions:
+  - github-callouts         # > [!NOTE] blocks
+  - tables
+  - pymdownx.highlight
+  - pymdownx.superfences
+  - toc:
+      permalink: true
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [.]
+          options:
+            docstring_style: google
+            docstring_options:
+              warn_missing_types: false
+            members_order: source
+            show_source: false
+            heading_level: 2
