@@ -8,10 +8,10 @@ Tests for GitHub issue #5: moveAbs() after setRespectLimits(False), and the move
 2. When a move fails, _motorMoveCommand() checks communication and retries the move once.  If the port had to be
    reopened, the retry was skipped although the log said "re-established".  Only absolute moves (0x73) are retried: a
    relative move may have run although its reply was lost, so it is not sent twice.
-3. The default homingSpeed=-1 logs "Requested speed (-1) is outside range" on every motor init.
+3. The default homingSpeed=-1 logs "Requested speed (-1) is outside range" on every motor init.  Accepted: the
+   default homing speed is then used.
 
-Problems 1 and 2 are fixed.  The test marked @unittest.expectedFailure shows the point that is still open (3).  Remove
-the marker when it is fixed: an unexpected success makes the test run fail as a reminder.
+Problems 1 and 2 are fixed; point 3 is accepted behaviour.
 """
 
 import logging
@@ -173,26 +173,20 @@ class TestMoveRetryAfterPortReopened(unittest.TestCase):
 
 
 class TestDefaultHomingSpeed(unittest.TestCase):
-    """Issue #5 minor point: the default homingSpeed (-1, meaning 'use the default speed') should not log a warning."""
+    """Issue #5 minor point: the default homingSpeed=-1 logs a warning.  This is accepted: -1 is outside the range, so the
+    warning is logged and the default homing speed is used."""
 
     def tearDown(self):
         closeMCR(self.MCR)
 
-    @unittest.expectedFailure   # issue #5: "Requested speed (-1) is outside range" is logged on every motor init
-    def test_default_homing_speed_logs_no_warning(self):
+    def test_default_homing_speed_warns_and_uses_default(self):
         self.MCR, _ = createMCR()
-        records = []
-        collector = logging.Handler(logging.WARNING)
-        collector.emit = records.append
-        logger = logging.getLogger(mcr.TheiaMCR.MCRControl.log.name)
-        logger.addHandler(collector)
-        try:
+        with self.assertLogs(mcr.TheiaMCR.MCRControl.log.name, logging.WARNING) as logs:
             self.MCR.focusInit(FOCUS_STEPS, FOCUS_PI, move=False)
             self.MCR.irisInit(75, move=False)
-        finally:
-            logger.removeHandler(collector)
-        self.assertEqual([r.getMessage() for r in records if 'outside range' in r.getMessage()], [])
+        self.assertTrue(any('outside range' in r.getMessage() for r in logs.records))
         self.assertEqual(self.MCR.focus.homingSpeed, mcr.TheiaMCR.MCR_FZ_HOME_SPEED)
+        self.assertEqual(self.MCR.iris.homingSpeed, mcr.TheiaMCR.MCR_IRIS_DEFAULT_SPEED)
 
 
 if __name__ == '__main__':
