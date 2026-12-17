@@ -73,36 +73,49 @@ def init(comport:str, lensType:str='TL1250', moduleDebugLevel=False, communicati
 
 def motorConfiguration(comport:str, lensType:str='TL1250'):
     '''
-    Read the motor configuration for one motor (min/max speeds, max steps).
-    Set the motor configuration programatically for one motor.
+    Read and write the motor configuration stored on the board for one motor (zoom): stop flags, max steps and speed range.
+    writeMotorSetup() changes the board memory and the values stay after a power cycle, so this example writes the
+    original values back at the end and the board ends up as it started.
+    1. read the current setup and keep the values
+    2. write the same values with only the speed range changed
+    3. read it back to show the write worked
+    4. write the original values again
     ### input
     - comport: com port string ('com4' for example)
     - lensType: lens model [TL410 | TL1250]
     '''
     MCR = init(comport, lensType)
     if MCR is None: return None
-
-    # check the write/read configuration for the zoom motor
-    # write some data to the board (the correct values are set during motor initialization,  this will overwrite the values)
-    setMaxSteps = 9000
-    setMinSpeed = 200
-    setMaxSpeed = 1200
-    log.info(f'Write motor configuration: use stops: (True,False), max steps: {setMaxSteps}, speed range: ({setMinSpeed},{setMaxSpeed})')
-    success = MCR.zoom.writeMotorSetup(useWideFarStop=True, useTeleNearStop=False, maxSteps=setMaxSteps, minSpeed=setMinSpeed, maxSpeed=setMaxSpeed)
-    log.info(f'Configuration written result: {success}')
-    time.sleep(0.5)
-
-    # read focus motor configuration (id = 0x01)
-    log.info('Read motor configuration')
     if not MCR.zoom.initialized:
         log.error('Zoom lens initialization failed in init() function')
         return MCR
-    # or check for zoom motor not initizlized afterwards with try: \ success... = MCR.zoom.readMotorSetup() \ if success... \ except (ValueError, TypeError): ...
+
+    # 1. read the current zoom motor setup and keep the values
+    # (before the motor is initialized readMotorSetup() returns only an error number, so check the motor first as above)
     success, motorType, leftStop, rightStop, maxSteps, minSpeed, maxSpeed, errorVal = MCR.zoom.readMotorSetup()  #type: ignore
+    if not success:
+        log.error(f'Error reading the configuration ({errorVal})')
+        return MCR
+    log.info(f'Current configuration: motor type: {motorType}, use stops: ({leftStop},{rightStop}), max steps: {maxSteps}, speed range: ({minSpeed},{maxSpeed})')
+
+    # 2. write the same values with only the speed range changed
+    setMinSpeed = 200
+    setMaxSpeed = 1200
+    log.info(f'Write motor configuration with speed range ({setMinSpeed},{setMaxSpeed}), other values unchanged')
+    success = MCR.zoom.writeMotorSetup(useWideFarStop=leftStop, useTeleNearStop=rightStop, maxSteps=maxSteps, minSpeed=setMinSpeed, maxSpeed=setMaxSpeed)
+    log.info(f'Configuration written result: {success}')
+    time.sleep(0.5)
+
+    # 3. read it back to show the write worked
+    success, _, newLeftStop, newRightStop, newMaxSteps, newMinSpeed, newMaxSpeed, errorVal = MCR.zoom.readMotorSetup()  #type: ignore
     if success:
-        log.info(f'Motor type: {motorType}, use stops: ({leftStop},{rightStop}), max steps: {maxSteps}, speed range ({minSpeed},{maxSpeed}), error: {errorVal}')
+        log.info(f'Read back: use stops: ({newLeftStop},{newRightStop}), max steps: {newMaxSteps}, speed range: ({newMinSpeed},{newMaxSpeed})')
     else:
-        log.info('Error reading the configuration')
+        log.error(f'Error reading the configuration ({errorVal})')
+
+    # 4. write the original values again so the board ends up as it started
+    success = MCR.zoom.writeMotorSetup(useWideFarStop=leftStop, useTeleNearStop=rightStop, maxSteps=maxSteps, minSpeed=minSpeed, maxSpeed=maxSpeed)
+    log.info(f'Original configuration restored: {success}')
     return MCR
 
 def moveMotorsExample(comport:str, lensType:str='TL1250'):
@@ -150,8 +163,8 @@ def moveMotorsExample(comport:str, lensType:str='TL1250'):
     MCR.zoom.setMotorSpeed(1200)
     log.info('Open iris')
     MCR.iris.home()
-    log.info('Reset IRC state')
-    MCR.IRC.state(0)
+    log.info('Reset IRC state to the clear filter')
+    MCR.IRC.state(2)            # valid states are 1 (visible, IR cut) and 2 (clear); this undoes state(1) above
     log.info('Focus and zoom remain at their set positions')
     return MCR
 

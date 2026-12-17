@@ -423,17 +423,20 @@ class TestSerialPortFailure(unittest.TestCase):
 
     def test_communication_recovery_attempt(self):
         """Test that system can recover after communication errors"""
-        # First call may or may not fail depending on error response handling
-        with patch.object(self.mcr_instance.MCRBoard.com, '_sendCmd', 
-                         return_value=bytearray([0x74, 0x01, 0x0D])):
+        # First call fails (error reply).  The focus motor sends through its own com object, so patch that one;
+        # the port can't be reopened (no real port), so the failed relative move is not repeated
+        with patch.object(self.mcr_instance.focus.com, '_sendCmd',
+                         return_value=bytearray([0x74, 0x01, 0x0D])), \
+                patch('serial.Serial', side_effect=serial.SerialException('could not open port')):
             result1 = self.mcr_instance.focus.moveRel(100)
-        
-        # Second call should succeed (simulating recovery)
-        with patch.object(self.mcr_instance.MCRBoard.com, '_sendCmd', 
+
+        # Second call succeeds: the board replies 74 00 0D when a move is done (simulating recovery)
+        with patch.object(self.mcr_instance.focus.com, '_sendCmd',
                          return_value=bytearray([0x74, 0x00, 0x0D])):
             result2 = self.mcr_instance.focus.moveRel(100)
         
-        # Second call should succeed
+        # First call fails, second call succeeds
+        self.assertEqual(result1, err.ERR_BAD_MOVE)
         self.assertEqual(result2, err.ERR_OK)
         # Both should return int values
         self.assertIsInstance(result1, int)

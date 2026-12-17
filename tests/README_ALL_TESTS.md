@@ -38,6 +38,19 @@ cd tests
 python -m unittest test_robustness.TestDisconnect.test_unplug_during_command -v
 ```
 
+### Hardware checks (real board)
+The unit tests never use a real board.  Scripts named `HW_test_*.py` in `tests/` run against a connected MCR board
+and lens, so they are not part of the suite: `run_all_tests.py` and unittest discovery only run files starting with
+`test_`, and pytest only files starting with `test_` or ending in `_test.py`.  Keep the `HW_` prefix for any new
+hardware script, or the unit test run would try to open the port.
+Set the `PORT` at the top of the script, connect the board, and run it from the project folder:
+
+| Script | What it checks | Lens |
+|---|---|---|
+| `HW_test_moveAbs_limits.py` | `moveAbs()` with the PI limit on and off, and past the PI (GitHub #5); every move should return OK without a timeout.  The lens moves; the file header lists what each move should look like. | TL1250 (focus) |
+
+Run them before a release that changes motor moves, the PI limit or the board communication.
+
 ### CRA report script test
 The test for the GitHub CRA report script is not part of this suite.  It tests the release tooling, not the
 module.  Run it after changing `.github/scripts/generate_cra_report.py`:
@@ -108,6 +121,8 @@ of https://pypi.org/manage/account/two-factor/ to the evidence folder; with all 
 | `test_logging.py` | 16 | Connect, disconnect, close and rejected-command events are logged at the expected level; handlers are added only to the module's own logger, never to the root logger; no user name or home folder in messages at INFO and above; log folder and log file errors use logging, not `print()`, and show no path above DEBUG; long values are shortened; board command bytes not logged by default | PY-13 (with the review record) |
 | `test_homing_speed.py` | 5 | Homing (init and `home()`) uses `homingSpeed`, the default speed is used if it is not given, and moves after homing use the normal motor speed | none (function) |
 | `test_backlash_and_error_list.py` | 8 | `moveRel()` backlash correction with the PI at the high or low end and the PI limit on or off, and never past the limit; the error list keeps the last 100 errors | none (function) |
+| `test_issue5_limits_and_retry.py` | 10 | GitHub #5: `moveAbs()` and `home()` turn the PI limit on for the 0x73 move (also after `setRespectLimits(False)` and for targets past the PI); a failed absolute move is retried after the port is reopened, a relative move is never repeated; motor init turns the limit on again; the default `homingSpeed=-1` logs a warning and uses the default speed | PY-11 (defined state) |
+| `test_move_reply.py` | 5 | A move only counts as done when the board replies exactly `74 00 0D`; an echoed command byte, an error or other status, or a reply of the wrong length is a failed move (step count unchanged; an absolute move is retried once, a relative move is not) | PY-03 |
 | `test_docs.py` | 5 | The documentation matches the module: the Python examples in `docs/` and the README run against the simulated board, documented signatures match, every public function has a complete docstring and is in the API reference, links work | none (documentation) |
 
 `mock_mcr_board.py` is not a test file.  It is the simulated board used by the newer tests: it replies to each
