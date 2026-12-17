@@ -1,9 +1,9 @@
 # revision history
-    (not released) tests: run_all_tests.py only runs the tests (no report); new generate_CRA_evidence.py makes the CRA evidence after a
+    v.3.5.4 261217 tests: run_all_tests.py only runs the tests (no report); new generate_CRA_evidence.py makes the CRA evidence after a
                     release: checks the token, the release and that the code is the released code, runs the tests, writes the
                     CRA-TR-002 report, collects the repository controls folder and attaches the report to the release
                 collect_repo_controls.py: an invalid GitHub token gives a clear message (it said "repository not found")
-    v.3.5.4 261217 bug: moveAbs() after setRespectLimits(False) sent the 0x73 move (which homes on the PI) with the PI limit off on the board,
+                bug: moveAbs() after setRespectLimits(False) sent the 0x73 move (which homes on the PI) with the PI limit off on the board,
                     so it timed out.  The limit is now turned on for that move and off again before a move past the PI (GitHub #5)
                 bug: a failed move was not retried after the serial port had been reopened (GitHub #5).  Only absolute moves (0x73,
                     moveAbs() and home()) are retried; a failed relative move is not repeated because it may have run although its
