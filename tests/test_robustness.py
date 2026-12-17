@@ -6,6 +6,7 @@ TheiaMCR is not thread-safe (see README) so concurrent calls from multiple threa
 """
 
 import gc
+import logging
 import time
 import tracemalloc
 import unittest
@@ -90,7 +91,10 @@ class TestRepeatedCalls(_RobustnessTestCase):
             self.assertEqual(self.MCR.focus.moveRel(10, correctForBL=False), err.ERR_BAD_MOVE)
             err.clearErrorList()
         # each failed move reopens the port: use a plain function (a Mock would record every call and grow)
-        with patch('serial.Serial', new=lambda *args, **kwargs: self.board):
+        # pytest keeps a copy of every message that reaches the root logger, which would be measured as growth, so don't
+        # pass the error list messages on to the root logger (they are still logged)
+        with patch.object(logging.getLogger('TheiaMCR.errList'), 'propagate', False), \
+                patch('serial.Serial', new=lambda *args, **kwargs: self.board):
             growth = self.memoryGrowth(failedMove, 500)
         self.assertLess(growth, MAX_MEMORY_GROWTH, f'memory grew {growth} bytes over 500 failed moves')
 
