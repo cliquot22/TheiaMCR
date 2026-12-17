@@ -265,7 +265,7 @@ technical file.
    - from `cra-security-report`: `cra-evidence-report.html` and the SBOM JSON file.  If the report status is
      `REVIEW REQUIRED`, review the open code-scanning, Dependabot or secret-scanning alerts it lists before
      signing off.
-   - from `publish-pypi`: `CRA-PY08_TheiaMCR_<tag>_PyPI_Integrity.md`.  It shows that the files on PyPI match
+   - from `publish-pypi`: `CRA-GHS-002_TheiaMCR_<tag>_PyPI-Integrity_<date>.md`.  It shows that the files on PyPI match
      their published SHA-256, that pip rejects a copy with one byte changed, and that each file's provenance
      names this repository.  The check can also be run at any time with
      `python .github/scripts/verify_pypi_integrity.py --version 3.5.2 --require-provenance`.
@@ -294,7 +294,8 @@ technical file.
      - PY-16: the unit test report from step 8 for cases (a) and (b), plus the manual test record for case (c).
      - PY-04, PY-05, PY-07: `cra-evidence-report.html` on the GitHub release (include the Actions run number).
      - PY-06: the SBOM JSON file on the GitHub release and the CRA SBOM document.
-     - PY-08: the `CRA-PY08_..._PyPI_Integrity.md` report on the GitHub release (include the Actions run number).
+     - PY-08: the `CRA-GHS-002_TheiaMCR_<tag>_PyPI-Integrity_<date>.md` report on the GitHub release (include the
+       Actions run number).
      - PY-09: the `CRA-GHS-002_TheiaMCR_<release>_RepoControls_<date>` evidence folder from step 8, plus the PyPI
        2FA screenshot.
      - Manual review items (PY-12, PY-15): record who reviewed what, on which

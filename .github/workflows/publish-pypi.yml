@@ -94,7 +94,7 @@ jobs:
 
       - name: Check hashes, tampered file rejection and provenance
         run: |
-          REPORT="CRA-PY08_TheiaMCR_${TAG}_PyPI_Integrity.md"
+          REPORT="CRA-GHS-002_TheiaMCR_${TAG}_PyPI-Integrity_$(date -u +%Y-%m-%d).md"     # same naming as the other CRA evidence files
           echo "REPORT=$REPORT" >> "$GITHUB_ENV"
           python .github/scripts/verify_pypi_integrity.py --version "${TAG#v}" --require-provenance --wait 10 --output "$REPORT"
 
