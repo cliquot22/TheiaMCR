@@ -27,13 +27,12 @@ MOD_MCR = 8                         # MCRControl
 # save the error in global variables
 def saveError(errNum:int, modNum:int, lineNum:int):
     '''
-    Save the error in global variable
-    ### global: 
-    - set finalError
-    ### input: 
-    - errNum: error number
-    - modNum: module number that generated the error
-    - lineNum: line in the module
+    Add an error to the error list ``finalError`` and log it.
+
+    Args:
+        errNum: Error code (``ERR_...``).
+        modNum: Number of the module that generated the error (``MOD_...``).
+        lineNum: Line number in the module.
     '''
     global finalError
     _log.error(f'ERROR: {errNum} {decipher(errNum)} in module {module(modNum)}, ln {lineNum}')
@@ -41,29 +40,34 @@ def saveError(errNum:int, modNum:int, lineNum:int):
 
 # clear the error list
 def clearErrorList():
-    ''' Clear the error list
-    ### global:
-    - clear finalError
+    '''
+    Clear the error list.
+
+    ``finalError`` is replaced by a new list, so read it as ``TheiaMCR.errList.finalError``.  The copy
+    ``TheiaMCR.finalError`` still refers to the old list.
     '''
     global finalError
     finalError = []
 
 # print the error list to the active log
 def printErrorListToLog():
-    ''' 
-    Print the error list in the console from the global finalError
-    '''
+    '''Log every error in the error list to the ``TheiaMCR.errList`` logger.'''
     for error in finalError:
         _log.error(f'  {error[0]} {decipher(error[0])}, module {module(error[1])}, line {error[2]}')
     
 # decipher
 def decipher(errNum):
     '''
-    Decipher the error number. 
-    ### input: 
-    - error number or formatted error code list type
-    ### return: 
-    [user readable string]
+    Get the description of an error code.
+
+    Args:
+        errNum: Error code (``ERR_...``), or an entry of ``finalError``.
+
+    Returns:
+        str: Description of the error.
+
+    Raises:
+        KeyError: If the number is not an error code.
     '''
     if isinstance(errNum, list):
         errNum = errNum[0]
@@ -86,11 +90,16 @@ def decipher(errNum):
 # decipher module generating error code
 def module(modNum):
     '''
-    (Internal function) Decipher module generating error code.  
-    ### input: 
-    - module number constant or error code list type
-    ### return: 
-    [module name string]
+    Get the name of the module that generated an error.
+
+    Args:
+        modNum: Module number (``MOD_...``), or an entry of ``finalError``.
+
+    Returns:
+        str: Module name.
+
+    Raises:
+        KeyError: If the number is not a module number.
     '''
     if isinstance(modNum, list):
         modNum = modNum[1]
@@ -102,9 +111,10 @@ def module(modNum):
 # get line number from the code when generating an error code
 def errLine():
     '''
-    Get the line number from the code when the error is generated
-    ### return
-    [code line number]
+    Get the line number of the calling code, to save it with an error.
+
+    Returns:
+        int: Line number.
     '''
     global finalErrorLine
     cf = currentframe()

@@ -35,7 +35,7 @@ dev = [
 
 [project.urls]
 "Homepage" = "https://github.com/cliquot22/TheiaMCR"
-"Documentation" = "https://github.com/cliquot22/TheiaMCR/wiki"
+"Documentation" = "https://github.com/cliquot22/TheiaMCR/blob/main/docs/README.md"
 "Issues" = "https://github.com/cliquot22/TheiaMCR/issues"
 
 [tool.setuptools.packages.find]

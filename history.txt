@@ -1,4 +1,12 @@
 # revision history
+    (not released) documentation (no change to the module code)
+                documentation moved from the GitHub wiki to docs/ (versioned with the code): getting started, guides by task, Python API
+                    reference, lens parameters.  The wiki pages link to docs/.  README shortened to an overview with links to docs/
+                docs/ describes the behavior of the code; the wiki had errors (speed ranges, moveRel direction, return values, reconnecting)
+                docstrings for every public function and class rewritten in Google style
+                added test_docs.py: runs the docs/ examples with the simulated board and checks signatures, docstrings and links
+                added unit test workflow (tests.yml)
+                PyPI Documentation link points to docs/; mkdocs.yml to build the pages as a website (not published)
     v.3.5.3 261102 logging changes for the CRA logging review (PY-13):
                 bug: errList logged to the root logger, so the first error added a console handler to the calling program's root logger
                 errList and rotatingLogFiles log to their own loggers (TheiaMCR.errList, TheiaMCR.rotatingLogFiles)

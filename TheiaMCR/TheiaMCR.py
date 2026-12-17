@@ -83,11 +83,15 @@ def _hasOutputHandler(logger:logging.Logger) -> bool:
 
 def unhandledException(exc_type, exc_value, exc_traceback):
     '''
-    Handle unhandled exceptions in the MCRControl module.  This will log the exception to the console and to the log file.
-    This function is globally called with the sys.excepthook function.  Any unhandled exception will be printed in the log file and
-    available to higher programs.
-    The log message states whether the exception came from TheiaMCR or from the calling program.
-    KeyboardInterrupt and exceptions that have no logging output are passed to the previous excepthook so they are not hidden.
+    Log an unhandled exception (installed as ``sys.excepthook`` when TheiaMCR is imported).
+
+    The log message says whether the exception came from TheiaMCR or from the calling program.  KeyboardInterrupt,
+    and exceptions when no logging output is set up, are passed to the previous excepthook so they are not hidden.
+
+    Args:
+        exc_type: Exception class.
+        exc_value: Exception instance.
+        exc_traceback: Traceback of the exception.
     '''
     if issubclass(exc_type, KeyboardInterrupt):
         _previousExceptHook(exc_type, exc_value, exc_traceback)
@@ -162,9 +166,12 @@ def _checkMotorInit(motorName:str, steps, pi, move, accel) -> tuple[int, int, bo
 ##### wrapper functions to check for initialization ##############
 class MCRInitFailed:
     '''
-    This class is used to handle the case when MCRControl is not initialized.
-    It provides a way to prevent crashes when trying to access methods or attributes
-    of MCRControl when it is not initialized.
+    Stand-in for a motor or board object that is not initialized.
+
+    ``MCR.focus``, ``MCR.zoom``, ``MCR.iris`` and ``MCR.IRC`` are this class until the motor is initialized, and
+    ``MCR.MCRBoard`` is this class if the board did not initialize.  Calling any function on it logs an error, adds
+    ``ERR_NOT_INIT`` to the error list and returns ``ERR_NOT_INIT`` (-24), so the calling program does not crash.
+    The motor variables can be read and have fixed values (``initialized`` is False, the step numbers are 0).
     '''
     # initialization variables to match potential calls to motor class varaibles
     initialized = False
@@ -186,6 +193,27 @@ class MCRInitFailed:
 #####################################################################################
 # MCRControl class
 class MCRControl():
+    '''
+    Connection to one MCR series motor control board, and its motors.
+
+    Create one instance for each board.  Calling ``MCRControl()`` again with the port name of an initialized board
+    returns the existing instance.  The class is not thread-safe.
+
+    Attributes:
+        focus (motor): Focus motor, after ``focusInit()``.
+        zoom (motor): Zoom motor, after ``zoomInit()``.
+        iris (motor): Iris motor, after ``irisInit()``.
+        IRC (motor): IR-cut filter motor, after ``IRCInit()``.
+        MCRBoard (controllerClass): Board functions (firmware revision, serial number, communication path).
+        boardInitialized (bool): True if the port is open and a board with firmware 5.x or later replied.  Check this
+            after creating the instance.
+        boardCommunicationState (bool): True if the last command got a reply from the board.
+        boardCommunicationRestarts (int): Number of times the serial port was reopened after a lost connection.
+        serialPortName (str): Name of the serial port.
+        MCRInitialized (bool): Class variable.  True if the most recently created instance initialized successfully.
+        communicationDebugLevel (bool): Class variable.  True to log every command and reply at DEBUG level.
+        log (logging.Logger): Class variable.  The module logger, also available as ``TheiaMCR.log``.
+    '''
     # pseudo-constants
     communicationDebugLevel = False      # set to True to print debug messages to the console (not recommended for production use)
     log = logging.getLogger(__name__ + '.MCRControl')                          # logger
@@ -196,7 +224,15 @@ class MCRControl():
 
     def __new__(cls, serialPortName, *args, **kwargs):
         '''
-        Called when a new instance of the class is created.  This function will check if an instance already exists for the given serial port name.
+        Return the existing instance for the port, or create a new one.
+
+        Args:
+            serialPortName: Serial port name.
+            *args: Passed on to ``__init__``.
+            **kwargs: Passed on to ``__init__``.
+
+        Returns:
+            MCRControl: The one instance for this port.
         '''
         serialPortName = cls._normalizePortName(serialPortName)
         if serialPortName in cls._instances:
@@ -217,39 +253,18 @@ class MCRControl():
     # MCRInit
     def __init__(self, serialPortName:str, moduleDebugLevel:bool=False, communicationDebugLevel:bool=False, logFiles:bool=True):
         '''
-        This class is used for interacting with the Theia MCR motor control boards. 
-        Initialize the MCR board (this class) before any commands can be sent.  
-        Successful initialization is confirmed by receiving the board firmware version from the board.  
-        This can be checked by referencing the MCRControl.MCRInitialized variable.   
-        Motor initialization (focusInit, zoomInit, irisInit) must be called separately for each motor. 
+        Open the serial port, set up logging and check that an MCR board replies.
 
-        This is the top level class for all interactions with the MCR600 series boards
-        ### input: 
-        - serialPortName: the serial port name of the board (e.g. "com21" or "/dev/ttyAMA0").   
-        - moduleDebugLevel (optional boolean: False): Set true to set the level to DEBUG for the console stream instead of the default of INFO
-        - communicationDebugLevel (optional boolean: False): Set true to print the serial port communication to the console (and all debug level logs).  This is not recommended for production use.  
-        - logFiles (optional boolean: True): Set true to create log files for the MCR board.  The log files will be created in the user directory.  
-        ### Public functions: 
-        - __init__(self, com:str, moduleDebugLevel:bool=False, communicationDebugLevel:bool=False, logFiles:bool=True)
-        - focusInit(self, steps:int, pi:int, move:bool=True, accel:int=0) -> bool
-        - zoomInit(self, steps:int, pi:int, move:bool=True, accel:int=0) -> bool
-        - irisInit(self, steps:int, move:bool=True) -> bool
-        - IRCInit(self) -> bool
-        - close(self)   # call this function to close the serial port and release the resources
-        - checkBoardCommunication(self) -> bool   # confirm the com port is still open and communication with the board is possible
-        ### class variables
-        - MCRInitialized: set to True when the class is successfully initialized (with regard to logging)
-        ### instance variables  
-        - boardInitialized: set to True with this instance of the class (this board) is initialized and com port is open
-        - boardCommunicationState: set to True (in MCRCom._sendCmd()) when the board communication is successful
-        - boardCommunicationRestarts: counts the number of times communication with the board has been restarted
-        ### Sub-classes: 
-        - motor
-        - controllerClass
-        - MCRCom
+        No exception is raised if the board is not found.  Check ``boardInitialized``.  If it is False, call ``close()``
+        to release the port before trying again.  The motors are not initialized or moved here.  Call ``focusInit()``,
+        ``zoomInit()``, ``irisInit()`` and ``IRCInit()`` for the motors that are used.
 
-        (c)2023-2026 Theia Technologies
-        www.TheiaTech.com
+        Args:
+            serialPortName: Serial port of the board, e.g. ``'COM4'`` or ``'/dev/ttyUSB0'``.  Not case sensitive in Windows.
+            moduleDebugLevel: True to show DEBUG messages in the console instead of INFO and higher.
+            communicationDebugLevel: True to also log every command and reply (turns on ``moduleDebugLevel``).  Applies to
+                all boards.  Not recommended for production use.
+            logFiles: True to write the log to two rotating files in the user's local application data folder.
         '''
         serialPortName = MCRControl._normalizePortName(serialPortName)
 
@@ -324,17 +339,24 @@ class MCRControl():
 
     def focusInit(self, steps:int, pi:int, move:bool=True, accel:int=0, homingSpeed:int=-1, slowHome:bool | None=None) -> bool:  
         '''
-        Initialize the parameters of the motor.  This must be called after the board is initialized.  
-        ### input: 
-        - steps: maximum number of steps
-        - pi: pi location in step number
-        - move: (optional, True) move motor to home position or (False) initialize without moving. 
-        - accel: (optional, 0) motor acceleration steps (check motor control documentation to see if this variable is supported in firmware)
-        - homingSpeed: (optional, -1) speed to use when homing the motor (will be set to default speed if out of range)
+        Initialize the focus motor and, by default, move it to the home (PI) position.
 
-        - slowHome: (deprecated in v.3.4) no longer supported. 
-        ### return: 
-        [True | (False, error int)] if motor initialization was successful or not
+        This writes the step count, limit stop and speed range (100 - 1500 pps) to the board.  The step numbers are in the
+        lens specification.
+
+        Args:
+            steps: Total number of steps, 0 - 65535.
+            pi: Step number of the photo interrupter (PI) home position, 0 - ``steps``.
+            move: True to move to the home position now, False to initialize without moving.
+            accel: Reserved.  Checked (0 - 65535) but not sent to the board.
+            homingSpeed: Speed for ``home()``, 200 - 2000 pps.  Any other value, including the default -1, logs a warning and
+                uses 1200 pps.
+            slowHome: Deprecated in v.3.4 and ignored.
+
+        Returns:
+            bool: True if the motor was initialized.  False if the board is not initialized, a parameter is out of range, or
+            the board rejected the setup.  A failed homing move does not change the result: check that ``focus.currentStep``
+            equals ``focus.PIStep``, or use ``move=False`` and check the result of ``focus.home()``.
         '''
         if slowHome is not None or homingSpeed == int(True) or homingSpeed == int(False):
             MCRControl.log.warning('focusInit: slowHome parameter is deprecated and no longer supported as of v.3.4')
@@ -357,16 +379,24 @@ class MCRControl():
 
     def zoomInit(self, steps:int, pi:int, move:bool=True, accel:int=0, homingSpeed:int=-1, slowHome:bool | None=None) -> bool: 
         '''
-        Initialize the parameters of the motor.  This must be called after the board is initialized.  
-        ### input: 
-        - steps: maximum number of steps
-        - pi: pi location in step number
-        - move: (optional, True) move motor to home position or (False) initialize without moving. 
-        - accel: (optional, 0) motor acceleration steps (check motor control documentation to see if this variable is supported in firmware)
+        Initialize the zoom motor and, by default, move it to the home (PI) position.
 
-        - slowHome: (deprecated in v.3.4) no longer supported.
-        ### return: 
-        [True | (False, error int)] if motor initialization was successful or not
+        This writes the step count, limit stop and speed range (100 - 1500 pps) to the board.  The step numbers are in the
+        lens specification.
+
+        Args:
+            steps: Total number of steps, 0 - 65535.
+            pi: Step number of the photo interrupter (PI) home position, 0 - ``steps``.
+            move: True to move to the home position now, False to initialize without moving.
+            accel: Reserved.  Checked (0 - 65535) but not sent to the board.
+            homingSpeed: Speed for ``home()``, 200 - 2000 pps.  Any other value, including the default -1, logs a warning and
+                uses 1200 pps.
+            slowHome: Deprecated in v.3.4 and ignored.
+
+        Returns:
+            bool: True if the motor was initialized.  False if the board is not initialized, a parameter is out of range, or
+            the board rejected the setup.  A failed homing move does not change the result: check that ``zoom.currentStep``
+            equals ``zoom.PIStep``, or use ``move=False`` and check the result of ``zoom.home()``.
         '''
         if slowHome is not None or homingSpeed == int(True) or homingSpeed == int(False):
             MCRControl.log.warning('zoomInit: slowHome parameter is deprecated and no longer supported as of v.3.4')
@@ -384,13 +414,19 @@ class MCRControl():
     
     def irisInit(self, steps:int, move:bool=True, homingSpeed:int=-1) -> bool:
         '''
-        Initialize the parameters of the motor.  This must be called after the board is initialized.  
-        ### input: 
-        - steps: maximum number of steps
-        - move: (optional, True) move motor to home position or (False) initialize without moving. 
-        - homingSpeed: (optional, -1) speed to use when homing the motor (will be set to default speed if out of range)
-        ### return: 
-        [True | (False, error int)] if motor initialization was successful or not
+        Initialize the iris motor and, by default, move it to step 0 (open).
+
+        The iris has no PI switch.  It is homed by driving it the full number of steps to the open hard stop.
+
+        Args:
+            steps: Total number of steps, 0 - 65535.
+            move: True to move to step 0 now, False to initialize without moving.
+            homingSpeed: Stored in ``iris.homingSpeed`` (10 - 200 pps, any other value uses 100) but not used:
+                ``iris.home()`` always runs at 100 pps.
+
+        Returns:
+            bool: True if the motor was initialized.  False if the board is not initialized, a parameter is out of range, or
+            the board rejected the setup.  A failed homing move does not change the result.
         '''
         if not self.boardInitialized: 
             MCRControl.log.warning(f'irisInit can\'t be called because board isn\'t initialized')
@@ -407,11 +443,12 @@ class MCRControl():
     # IRCInit
     def IRCInit(self) -> bool:
         '''
-        Initialize the parameters of the IRC motor.  
-        For the IRC switch motor: maximum 1000 steps allows 1 second activation time (at speed 1000pps).  The activation
-        time is set by the number of steps (1 step = 1 ms).  See the motor control docuemtation for more info.  
-        ### return: 
-        [True | (False, error int)] if motor initialization was successful or not
+        Initialize the IR-cut filter (IRC) motor.  The filter is not moved.
+
+        The IRC is a DC motor.  It is driven for a fixed time (50 ms) by ``IRC.state()`` and has no step position.
+
+        Returns:
+            bool: True if the motor was initialized.  False if the board is not initialized or rejected the setup.
         '''
         if not self.boardInitialized: 
             MCRControl.log.warning(f'IRCInit can\'t be called because board isn\'t initialized')
@@ -424,8 +461,9 @@ class MCRControl():
     # close log files
     def closeLogFiles(self):
         '''
-        This function closes the log files for TheiaMCR and releases the resources.  
-        There is no function to re-open log files.  Close and recreate this class.  
+        Stop writing this board's log files.  Console logging continues.
+
+        The log files can't be reopened.  Close this instance and create a new one to log to the files again.
         '''
         MCRControl.log.debug('_closeLogFiles')
         if self.fileLogHandler:
@@ -435,10 +473,12 @@ class MCRControl():
     # close instance
     def close(self):
         '''
-        Close the MCR board and release the serial port and other resources.
+        Close the serial port and the log files, and release the motors.
 
-        In the calling function be sure to delete the MCR variable and call garbage collection
-        to ensure the COM port and other resources are fully released:
+        This instance can't be used afterwards.  Create a new ``MCRControl`` to connect again.  To be sure that Windows
+        releases the COM port, also delete the variable and run the garbage collector::
+
+            MCR.close()
             del MCR
             gc.collect()
         '''
@@ -511,10 +551,15 @@ class MCRControl():
     # check and reopen board communication via serial port
     def checkBoardCommunication(self) -> bool:
         '''
-        Check the communication with the MCR board.  If the communication is not successful, 
-        attempt to restart the serial port.  Check communication again and return the result.  
-        ### return:  
-        - True if the communication is successful, False otherwise.
+        Check that the board replies, and reopen the serial port if it does not.
+
+        After reopening the port the board is not asked again, so True then only means that the port could be opened.
+        Call this function a second time to confirm that the board replies.  The motor positions are not known after a lost
+        connection, so home the motors.
+
+        Returns:
+            bool: True if the board replied or the serial port was reopened.  False if the port could not be reopened or this
+            instance is closed.
         '''
         if self.com is None or self.com.initialized < 0:
             return False
@@ -590,50 +635,52 @@ class MCRControl():
     ############## Depricated functions (moved from controllerClass to motor class in v.3.0.0) ###########
     # IRCState
     def IRCState(self, state:int) -> int:
-        ''' Depricated function TheiaMCR.MCRControl.IRCState, use motor.IRCState instead. '''
+        '''
+        Deprecated.  Use ``MCR.IRC.state()``.
+
+        Args:
+            state: 1 for the visible (IR-cut) filter, 2 for the clear filter.
+
+        Returns:
+            int: New state, or an error code (< 0).
+        '''
         MCRControl.log.warning('Depricated TheiaMCR.IRCState, use motor.state instead')
         return self.IRC.state(state)
 
     ######################################################################################################
     # Motor definition class
     class motor():
+        '''
+        One motor of the lens: ``MCR.focus``, ``MCR.zoom``, ``MCR.iris`` or ``MCR.IRC``.
+
+        The motor objects are created by ``focusInit()``, ``zoomInit()``, ``irisInit()`` and ``IRCInit()``.  Do not create
+        them directly.  Each move waits until the board replies that it is done.
+
+        Attributes:
+            initialized (bool): True if the board accepted the motor setup.
+            currentStep (int): Current step number, as counted by this module.
+            maxSteps (int): Total number of steps.
+            PIStep (int): Step number of the photo interrupter (PI) home position.  0 for the iris.
+            PISide (int): 1 if the PI is nearer ``maxSteps``, -1 if it is nearer step 0.
+            currentSpeed (int): Speed for moves (pps).
+            homingSpeed (int): Speed for ``home()`` (pps).  Not used for the iris.
+            respectLimits (bool): True if focus and zoom stop at the PI position.
+            motorID (int): Motor number on the board: 1 focus, 2 zoom, 3 iris, 4 IRC.
+            acceleration (int): Reserved, not sent to the board.
+        '''
         # initialize the parameters of the motor
         def __init__(self, parent, motorID:int, steps:int, pi:int, move:bool=True, accel:int=0, homingSpeed:int=-1):
             '''
-            The class is used for the focus, zoom, and iris motors.  The only difference between these motors are speeds and number of steps.  
-            ### Public functions: 
-            - __init__(self, motorID:int(byte), steps:int, pi:int, move:bool=True, accel:int=0, DCMotorType:bool=False)
-            - home(self) -> int
-            - moveAbs(self, step:int) -> int
-            - moveRel(self, steps:int, correctForBL:bool=True) -> int
-            - state(self, state:int) -> int   (only applicable to IRC)
-            - setMotorSpeed(self, speed) -> int
-            - setRespectLimits(self, state:bool)
-            - readMotorSetup(self) -> Tuple[bool, int, bool, bool, int, int, int, int]
-            - writeMotorSetup(self, useWideFarStop:bool, useTeleNearStop:bool, maxSteps:int, minSpeed:int, maxSpeed:int) -> bool
-            ### input: 
-            - motorID: byte value for the motor (0x01 ~ 0x04).  See the motor control documentation.  
-                - 0x01: focus
-                - 0x02: zoom
-                - 0x03: iris
-                - 0x04: IRC (DC motor)
-            - steps: maximum number of steps
-            - pi: pi location in step number
-            - move: (optional, True) move motor to home position after initializing
-            - accel: (optional, 0) motor acceleration steps.  Check the documentation to see if acceleration is supported in the firmware.  
-            - homingSpeed: (optional, -1) speed to use when homing the motor (will be set to default speed if out of range)
-            ### instance variables
-            - initialized
-            - currentStep
-            - currentSpeed
-            - homingSpeed
-            - PIStep (step position of the photo interrupter limit switch)
-            - maxSteps
-            - respectLimits (set True to prevent motor from exceeding limits)
-            ### low level and beta variables
-            - acceleration (motor acceleration steps, currently not implemented in hardware)
-            ### Private functions:
-            - checkLimits(self, steps:int, limitStep:bool=False) -> int
+            Write the motor setup to the board and, by default, move to the home position.
+
+            Args:
+                parent: The ``MCRControl`` instance.
+                motorID: 1 focus, 2 zoom, 3 iris, 4 IRC.
+                steps: Total number of steps.
+                pi: Step number of the PI home position.
+                move: True to move to the home position (not for the IRC).
+                accel: Reserved, not sent to the board.
+                homingSpeed: Speed for ``home()`` (pps).  The default speed is used if it is out of range.
             '''
             self.parent = parent
             self.com = parent.MCRCom(parent)
@@ -687,20 +734,14 @@ class MCRControl():
         # Home
         def home(self) -> int:
             '''
-            Send the motor to the PI location using the 0x73 firmware moveAbs command (TheiaMCR v.3.4).  
-            The motor will automatically and instantly stop at the PI locaiton.  The respectLimits variable will be reset
-            to the original value after doing the home movement.  
-            ### input:
-            - none
-            ### globals: 
-            - set currentStep
-            - read currentSpeed
-            ### return: 
-            [
-                OK = 0 |  
-                err_bad_move: (PI was nto set or triggered (call motorInit first)) |  
-                err_not_supported: (function not supported by this motor)
-            ]
+            Move the motor to its home position and set ``currentStep`` to ``PIStep``.
+
+            Focus and zoom move to the PI switch at ``homingSpeed``.  If the motor is past the PI it backs away first.  If
+            ``respectLimits`` is False the limit is turned on for this move and then off again.  The iris moves to the open
+            hard stop (step 0) at 100 pps.
+
+            Returns:
+                int: ``ERR_OK`` (0), ``ERR_BAD_MOVE`` (-62) if the move failed, or ``ERR_NOT_SUPPORTED`` (-73) for the IRC.
             '''
             MCRControl.log.debug(f'_home,{self.motorID}')
             if self.motorID not in MCR_STEPPER_MOTORS_IDS: 
@@ -742,21 +783,21 @@ class MCRControl():
         # moveAbs
         def moveAbs(self, step:int) -> int:
             '''
-            Move the motor to the home position then to the absolute step number using the built-in firmware function 0x73 (TheiaMCR v.3.4).  The step must be an integer
-            step number.  If self.respectLimits is True, the target step must not exceed the PI step position.  
-            If the self.respectLimits is False, the target must be within the min-max step range and this is done in 2 movements.  
-            1) move to the PI position using the 0x73 command
-            2) move the additional steps beyond the PI position if needed.
+            Move the motor to a step number.
 
-            ### input: 
-            - step: the final target step to move to. (within a generous limit range)
-            ### return: 
-            [
-                OK = 0 | 
-                err_bad_move: if there is a home error | 
-                err_param: if there is an input error |  
-                err_not_supported: (function not supported by this motor)
-            ]
+            Focus and zoom move to the PI home position first and then to the step.  The iris moves to the open hard stop
+            first.  The result does not depend on the starting position.
+
+            Keep focus and zoom targets on the near side of the PI.  If the target is past the PI and ``respectLimits`` is True,
+            a warning is logged but ``currentStep`` is still set to the requested step, so it may not match the lens.  To go past
+            the PI use ``home()``, ``setRespectLimits(False)`` and ``moveRel()``.
+
+            Args:
+                step: Target step, 0 - 10000.  Floats are rounded.  A target above ``maxSteps`` is changed to ``maxSteps``.
+
+            Returns:
+                int: ``ERR_OK`` (0), ``ERR_BAD_MOVE`` (-62) if the move failed, ``ERR_RANGE`` (-69) if the step is not a number or is
+                out of range (nothing is sent), or ``ERR_NOT_SUPPORTED`` (-73) for the IRC.
             '''
             MCRControl.log.debug(f'_moveAbs,{self.motorID},{step}')
             if self.motorID not in MCR_STEPPER_MOTORS_IDS: 
@@ -823,26 +864,21 @@ class MCRControl():
         # moveRel
         def moveRel(self, steps:int, correctForBL:bool=True) -> int:
             '''
-            Move the motor by a number of steps.  This can be positive or negative movement.  
-            By default this will compensate for backlash in the motor when moving towards the PI limit position.  
-            If the target is within the backlash compenstation step number (i.e. <60 away from the 
-            home PI position) then the backlash correction will be limited 
-            to the difference between the home PI position (or min/max step if the PI is not regarded) and the 
-            target step.  
+            Move the motor by a number of steps from the current position.
 
-            If the limits are regarded the motor won't go beyond the limit switch.  If they are not regarded, 
-            the motor could go beyond the min/max steps (i.e. the hard stop).  If it does then 
-            the step counter will be off and the motor will have to be home initialized.  
-            ### input: 
-            - steps: the number of steps to move (within limits +/-10k)
-            - correctForBL (optional, True): set true to compensate for backlash when moving away from PI limit switch.  
-            ### return: 
-            [
-                OK = 0 |
-                err_bad_move: if there is a move error  |
-                err_range: if steps is not a number or is too large to send to the board |
-                err_not_supported: (function not supported by this motor)
-            ]
+            Positive steps move toward ``maxSteps`` and negative steps toward 0.  If ``respectLimits`` is True the move is
+            shortened to stop at the PI position, at step 0 or at ``maxSteps``.  If it is False the move is not shortened and can
+            reach a hard stop.  ``currentStep`` is then wrong until the motor is homed.
+
+            Args:
+                steps: Number of steps, -10000 to 10000.  Floats are rounded.  0 does nothing.
+                correctForBL: True to correct for lens backlash on moves toward the PI: the motor goes up to 60 steps past the
+                    target and comes back.  The correction is made smaller if it would pass the PI.  With ``respectLimits`` True
+                    it is only applied if the PI is at the high end (``PISide`` is 1).
+
+            Returns:
+                int: ``ERR_OK`` (0), ``ERR_BAD_MOVE`` (-62) if the move failed, ``ERR_RANGE`` (-69) if a parameter is invalid (nothing
+                is sent), or ``ERR_NOT_SUPPORTED`` (-73) for the IRC.
             '''
             MCRControl.log.debug(f'_moveRel,{self.motorID},{steps}')
             if self.motorID not in MCR_STEPPER_MOTORS_IDS:
@@ -892,13 +928,14 @@ class MCRControl():
         # IRCState
         def state(self, state:int) -> int:
             '''
-            Set the IRC state to either visible or clear filter (or other options depending on the lens model)
-            ### input: state: [  
-            1: Visible (IR blocking) filter 1 |  
-            2: clear filter 2  
-            ]
-            ### return: 
-            [new state (1 | 2) | error code] (error code <0)
+            Switch the IR-cut filter (IRC motor only).
+
+            Args:
+                state: 1 for the visible (IR-cut) filter, 2 for the clear filter.  Some lens models have other filters.
+
+            Returns:
+                int: New state (1 or 2), or an error code: ``ERR_BAD_MOVE`` (-62) if the move failed, ``ERR_RANGE`` (-69) if the
+                state is not 1 or 2, or ``ERR_NOT_SUPPORTED`` (-73) for the other motors.
             '''
             MCRControl.log.debug(f'_state,{self.motorID},{state}')
             if self.motorID != MCR_IRC_MOTOR_ID:
@@ -923,14 +960,17 @@ class MCRControl():
         # setRespectLimits
         def setRespectLimits(self, state:bool) -> bool | None:
             '''
-            Set the flag to stop motor moves at the PI limits or to continue past the limits.  In some cases
-            the limits should be turned off to get to the target motor position.  
-            ### input: 
-            - state: set or remove the limit
-            ### globals: 
-            - set the respectLimits variable.  
-            ### return:  
-            [state (T/F) or None if motor doesn't have PI]  (the state is not changed if the input is not True/False)
+            Turn the PI limit on or off (focus and zoom only).
+
+            With the limit on, the motor stops at the PI position.  With it off, the motor can move past the PI to the hard stop.
+            This also changes the limit stop setting in the board memory, until it is changed again or the motor is initialized.
+
+            Args:
+                state: True to stop at the PI position, False to allow moves past it.
+
+            Returns:
+                bool | None: The ``respectLimits`` setting (not changed if ``state`` is not True or False), or None for the iris
+                and IRC.  A failed write to the board is only reported in the log and the error list.
             '''
             if self.motorID not in MCR_FOCUS_ZOOM_MOTORS_IDS:
                 MCRControl.log.info('No PI for this motor')
@@ -948,16 +988,15 @@ class MCRControl():
         # setMotorSpeed
         def setMotorSpeed(self, speed) -> int:
             '''
-            Set the motor speed.  This is not stored on the board (only in this module) but it should be in the speed range stored on the board EEPROM.  
-            ### input: 
-            - speed: speed to set [pps]
-            ### globals: 
-            - set currentSpeed
-            ### return: 
-            [
-                OK = 0 |
-                err_range, out of acceptable range 
-            ]
+            Set the speed for ``moveAbs()`` and ``moveRel()``.
+
+            The speed is stored in this module, not on the board.  It has no effect on the IRC.
+
+            Args:
+                speed: Speed in pulses (steps) per second: 200 - 2000 for focus and zoom, 10 - 200 for the iris.
+
+            Returns:
+                int: ``ERR_OK`` (0), or ``ERR_RANGE`` (-69) if the speed is out of range (the speed is not changed).
             '''
             if self.motorID in {MCR_FOCUS_MOTOR_ID, MCR_ZOOM_MOTOR_ID}:
                 checkedSpeed = _checkInt('Requested speed', speed, MCR_FZ_MIN_SPEED, MCR_FZ_MAX_SPEED)
@@ -974,18 +1013,16 @@ class MCRControl():
         # setHomingSpeed
         def setHomingSpeed(self, speed) -> int:
             '''
-            Set the motor speed used when seaking the photointerrupter home position for focus/zoom motors.  This is not 
-            applicable to the iris motor.  
-            This is not stored on the board (only in this module) but it should be in the speed range stored on the board EEPROM.  
-            ### input: 
-            - speed: speed to set [pps]
-            ### globals: 
-            - set homingSpeed
-            ### return: 
-            [
-                OK = 0 |
-                err_range, out of acceptable range 
-            ]
+            Set the speed for ``home()`` (focus and zoom).
+
+            The speed is stored in this module, not on the board.  It is accepted for the iris but not used: the iris always
+            homes at 100 pps.
+
+            Args:
+                speed: Speed in pulses (steps) per second: 200 - 2000 for focus and zoom, 10 - 200 for the iris.
+
+            Returns:
+                int: ``ERR_OK`` (0), or ``ERR_RANGE`` (-69) if the speed is out of range (the speed is not changed).
             '''
             if self.motorID in {MCR_FOCUS_MOTOR_ID, MCR_ZOOM_MOTOR_ID}:
                 checkedSpeed = _checkInt('Requested speed', speed, MCR_FZ_MIN_SPEED, MCR_FZ_MAX_SPEED)
@@ -1003,25 +1040,22 @@ class MCRControl():
         # MCRReadConfig
         def readMotorSetup(self) -> tuple[bool, int, bool, bool, int, int, int, int]:
             '''
-            Read the configuration of the motor.  The configuration includes: 
-            - motor type: stepper (0) or DC (1)
-            - use wide/far (left) stop: True/False
-            - use tele/near (right) stop: True/False
-            - max steps: maximum number of steps in the range of the motor
-            - min speed: (pps) minimum speed
-            - max speed: (pps) maximum speed
-            ### return: 
-            [
-                success: True if MCR returned a valid response,
-                motor type: stepper (0) | DC (1) | error code (<0) if success is False,
-                use wide/far stop: True/False, 
-                use tele/near stop: True/False, 
-                max steps: maximum number of steps, 
-                min speed: minimum speed, 
-                max speed: maximum speed
-                OK | error value
-            ]
-            '''            
+            Read the motor setup stored in the board memory.
+
+            Returns:
+                tuple[bool, int, bool, bool, int, int, int, int]: Eight values:
+
+                - success: True if the board returned a valid reply.
+                - motorType: 0 stepper motor, 1 DC motor.
+                - useWideFarStop: True if the limit stop at the wide/far (``maxSteps``) end is used.
+                - useTeleNearStop: True if the limit stop at the tele/near (step 0) end is used.
+                - maxSteps: Total number of steps.
+                - minSpeed: Minimum speed (pps).
+                - maxSpeed: Maximum speed (pps).
+                - error: ``ERR_OK`` (0) or an error code.
+
+                If success is False the numbers are -1 and the stops are False.
+            '''
             command = bytearray(3)
             command[0] = 0x67
             command[1] = self.motorID
@@ -1072,16 +1106,21 @@ class MCRControl():
         # MCRWriteConfig
         def writeMotorSetup(self, useWideFarStop:bool, useTeleNearStop:bool, maxSteps:int, minSpeed:int, maxSpeed:int) -> bool:
             '''
-            Write the configuration of the motor.  This is stored in the controller board memory for each motor and will
-            persist over restart of the board.  
-            ### input: 
-            - useWideFarStop: True/False (left stop)
-            - useTeleNearStop: True/False (right stop)
-            - maxSteps: maximum number of steps
-            - minSpeed: minimum speed
-            - maxSpeed: maximum speed
-            ### return: 
-            [True] if MCR returned a valid response | False if the board failed or an input is invalid
+            Write the motor setup to the board memory.  It is kept when the board is powered off.
+
+            The motor init functions write their own setup, so call this after initializing the motor.  The variables of this
+            object (``maxSteps`` etc.) are not changed.  Wrong values can stop the lens moving correctly.
+
+            Args:
+                useWideFarStop: True to use the limit stop at the wide/far (``maxSteps``) end.
+                useTeleNearStop: True to use the limit stop at the tele/near (step 0) end.
+                maxSteps: Total number of steps, 1 - 65535.
+                minSpeed: Minimum speed in pps, 1 - 65535.
+                maxSpeed: Maximum speed in pps, 1 - 65535.
+
+            Returns:
+                bool: True if the board confirmed the setup.  False if a parameter is invalid (nothing is sent) or the board did not
+                confirm.
             '''
             MCRControl.log.debug(f'_writeMotorSetup,{self.motorID},{useWideFarStop},{useTeleNearStop},{maxSteps},{minSpeed},{maxSpeed}')
             # check the inputs before they are written to the board EEPROM
@@ -1462,25 +1501,19 @@ class MCRControl():
     ###################################################################################################
     # Controller board functions
     class controllerClass():
+        '''
+        Board functions, available as ``MCR.MCRBoard``.
+
+        Created by ``MCRControl()``.  Do not create it directly.  If the board did not initialize, ``MCR.MCRBoard`` is an
+        ``MCRInitFailed`` object and every function returns ``ERR_NOT_INIT`` (-24).
+        '''
         # initialize the control board 
         def __init__(self, parent):
             '''
-            This class formats the user commands into byte string commands for the MCR600 series board protocol.  
-            The controller board class variable 'serialPort' must be set before any functions are available. 
-            The serial port name is formatted as a Windows vitual com port ("com4")
-            ### Public functions: 
-            - __init__(self)
-            - readFWRevision(self) -> str
-            - readBoardSN(self) -> str
-            ### input
-            - none
-            ### class variables
-            - none
-            ### Private functions: 
-            - MCRMotorInit(self, id:int, steps:int, pi:int, speedRange:int, DCMotorType:bool=False) -> bool
-            - MCRMove(self, id:int, steps:int, speed:int, acceleration:int=0) -> bool
-            - MCRRegardLimits(self, id:int, state:bool=True, PISide:int=1) -> bool
-            - MCRSendCmd(self, cmd, waitTime:int=10)
+            Connect the board functions to the serial port of the parent.
+
+            Args:
+                parent: The ``MCRControl`` instance.
             '''
             self.parent = parent
             self.com = parent.MCRCom(parent)
@@ -1489,12 +1522,11 @@ class MCRControl():
         # get the FW revision from the board
         def readFWRevision(self) -> str:
             '''
-            Get FW revision on the board. 
-            Replies with string value of the firmware revision response
-            Each part of the revision is a hex digit (ex. revision 5.10.1 is '5.a.1.0.0').  This is different from
-            readBoardSN() where the bytes are read as decimal digits.
-            ### return:
-            [string representing the FW revision (ex. '5.3.1.0.0') or '' if error reading the board FW]
+            Read the firmware revision of the board.
+
+            Returns:
+                str: Revision, e.g. ``'5.3.1.0.0'``, or ``''`` if the board did not reply correctly.  Each part is a hexadecimal
+                number, so revision 5.10.1 is ``'5.a.1.0.0'``.
             '''
             if not self.parent.boardInitialized: 
                 MCRControl.log.warning(f'readFWRevision can\'t be called because board isn\'t initialized')
@@ -1521,11 +1553,10 @@ class MCRControl():
         # get the board SN
         def readBoardSN(self) -> str:
             '''
-            Get the serial number of the board. 
-            Replies with a string representing the board serial number read from the response
-            board response is hex digits interpreted (not converted) as decimal in a very specific format (ex. '055-001234')
-            ### return: 
-            [string with serial number (ex. '055-001234') or '' if error reading the board SN]
+            Read the serial number of the board.
+
+            Returns:
+                str: Serial number, e.g. ``'055-001234'``, or ``''`` if the board did not reply correctly.
             '''
             if not self.parent.boardInitialized: 
                 MCRControl.log.warning(f'readBoardSN can\'t be called because board isn\'t initialized')
@@ -1553,15 +1584,18 @@ class MCRControl():
         # communication path
         def setCommunicationPath(self, path:int|str) -> bool:
             '''
-            Set the communication path to I2C (0), USB (1), or UART (2).  
-            Once the new path is set, the board will reboot and the existing path will be disabled.  
-            Wait >700ms for reboot before sending additional commands.  
-            See Theia-motor-driver-instructions (available from the website https://theiatech.com/mcr) for more information 
-            about wiring and power for the different paths.  
-            ### input: 
-            - path: new path as integer or string (all caps)
-            ### return: 
-            [success]
+            Change the connection that the board uses: USB, UART or I2C.
+
+            The board restarts (wait more than 700 ms) and the other connections are turned off.  This module only supports USB.
+            After a change to UART or I2C it can't communicate with the board until the board is factory reset.  See the motor
+            driver instructions at https://theiatech.com/mcr.
+
+            Args:
+                path: ``'I2C'`` or 0, ``'USB'`` or 1, ``'UART'`` or 2.  Strings are all upper case or all lower case.
+
+            Returns:
+                bool: True if the command was sent.  The board does not confirm it.  False if the path is not valid or the board is
+                not initialized.
             '''
             if not self.parent.boardInitialized: 
                 MCRControl.log.warning(f'setCommunicationPath can\'t be called because board isn\'t initialized')
@@ -1597,7 +1631,15 @@ class MCRControl():
         ################### Depricated functions (moved from controllerClass to motor class in v.3.0.0) ###########
         # MCRReadConfig
         def MCRReadMotorSetup(self, id:int) -> tuple[bool, int, bool, bool, int, int, int]:
-            '''Depricated MCRReadMotorSetup, use motor class readMotorSetup instead'''
+            '''
+            Deprecated.  Use ``readMotorSetup()`` of the motor, e.g. ``MCR.focus.readMotorSetup()``.
+
+            Args:
+                id: 1 focus, 2 zoom, 3 iris.
+
+            Returns:
+                tuple[bool, int, bool, bool, int, int, int]: As ``motor.readMotorSetup()`` without the error value.
+            '''
             MCRControl.log.warning('Depricated TheiaMCR.controllerClass.MCRReadMotorSetup, use motor.readMotorSetup instead')
             if id == MCR_FOCUS_MOTOR_ID: retVal = self.parent.focus.readMotorSetup()
             elif id == MCR_ZOOM_MOTOR_ID: retVal = self.parent.zoom.readMotorSetup()
@@ -1607,7 +1649,20 @@ class MCRControl():
 
         # MCRWriteConfig
         def MCRWriteMotorSetup(self, id:int, useLeftStop:bool, useRightStop:bool, maxSteps:int, minSpeed:int, maxSpeed:int) -> bool:
-            '''Depricated, use motor class instead of controllerClass'''
+            '''
+            Deprecated.  Use ``writeMotorSetup()`` of the motor, e.g. ``MCR.focus.writeMotorSetup()``.
+
+            Args:
+                id: 1 focus, 2 zoom, 3 iris.
+                useLeftStop: True to use the limit stop at the wide/far end.
+                useRightStop: True to use the limit stop at the tele/near end.
+                maxSteps: Total number of steps.
+                minSpeed: Minimum speed (pps).
+                maxSpeed: Maximum speed (pps).
+
+            Returns:
+                bool: True if the board confirmed the setup.
+            '''
             MCRControl.log.warning('Depricated TheiaMCR.controllerClass.MCRWriteMotorSetup, use motor.writeMotorSetup instead')
             if id == MCR_FOCUS_MOTOR_ID: retVal = self.parent.focus.writeMotorSetup(useLeftStop, useRightStop, maxSteps, minSpeed, maxSpeed)
             elif id == MCR_ZOOM_MOTOR_ID: retVal = self.parent.zoom.writeMotorSetup(useLeftStop, useRightStop, maxSteps, minSpeed, maxSpeed)
@@ -1617,7 +1672,17 @@ class MCRControl():
 
         # MCRRegardLimits
         def MCRRegardLimits(self, id:int, state:bool=True, PISide:int=1) -> bool:
-            '''Debricated, use motor class instead of controller class'''
+            '''
+            Deprecated.  Use ``setRespectLimits()`` of the motor, e.g. ``MCR.focus.setRespectLimits()``.
+
+            Args:
+                id: 1 focus, 2 zoom, 3 iris.
+                state: True to stop at the PI position.
+                PISide: Not used.
+
+            Returns:
+                bool: Always False.
+            '''
             MCRControl.log.warning('Depricated TheiaMCR.controllerClass.MCRRegardLimits function, use motor.setRespectLimits instead')
             if id == MCR_FOCUS_MOTOR_ID: retVal = self.parent.focus.setRespectLimits(state)
             elif id == MCR_ZOOM_MOTOR_ID: retVal = self.parent.zoom.setRespectLimits(state)
@@ -1627,7 +1692,19 @@ class MCRControl():
 
         # MCRMotorInit
         def MCRMotorInit(self, id:int, steps:int, pi:int, speedRange:int, DCMotorType:bool=False) -> bool:
-            '''Depricated internal function, this should not be called directly'''
+            '''
+            Deprecated internal function.  Use ``MCRControl.focusInit()``, ``zoomInit()`` or ``irisInit()``.
+
+            Args:
+                id: 1 focus, 2 zoom, 3 iris.
+                steps: Total number of steps.
+                pi: Step number of the PI home position.
+                speedRange: Speed range number.
+                DCMotorType: Not used.
+
+            Returns:
+                bool: True if the board accepted the setup.
+            '''
             MCRControl.log.error('Depricated TheiaMCR.controllerClass.MCRMotorInit function, this should not be called directly')
             if id == MCR_FOCUS_MOTOR_ID: retVal = self.parent.focus._motorInit(steps, pi, speedRange)
             elif id == MCR_ZOOM_MOTOR_ID: retVal = self.parent.zoom._motorInit(steps, pi, speedRange)
@@ -1637,29 +1714,40 @@ class MCRControl():
         
         # MCRMove
         def MCRMove(self, id:int, steps:int, speed:int, acceleration:int=0) -> bool:
-            '''Depricated internal function, this should not be called directly'''
+            '''
+            Deprecated internal function that does nothing.  Use ``moveRel()`` of the motor.
+
+            Args:
+                id: Not used.
+                steps: Not used.
+                speed: Not used.
+                acceleration: Not used.
+
+            Returns:
+                bool: Always False.
+            '''
             MCRControl.log.error('ERROR: Depricated TheiaMCR.controllerClass.MCRMove function, this should not be called directly')
             return False
 
         
     ######## internal use class #################################################################################################
     class MCRCom():
+        '''
+        Internal class that opens the serial port and sends the commands.  Not for use by the calling program.
+
+        Attributes:
+            initialized (int): 0 if the port is open, or an error code (< 0).
+            serialPort (serial.Serial | None): The serial port, if it was opened by this object.
+        '''
         initialized = err.ERR_NOT_INIT
 
         def __init__(self, parent, serialPortName:str='') -> None:
             '''
-            This class controlls the serial port and sends user commands to the MCR600 series board over USB serial protocol.  
-            The controller board class variable 'serialPort' must be set before any functions are available. 
-            The serial port name is formatted as a vitual com port ("com4" or "/dev/ttyUSB0")
+            Open the serial port, unless the parent already has an open port.
 
-            ### input:  
-            - parent: the parent MCRControl class instance so all communications go through the same serial port 
-            - serialPort: (optional) the serial port name ("com4") to use for communication
-            ### variables:  
-            - initialized (int): 0: initialized | error code (<0) if not successful
-            ### global variables:  
-            - serialPort is set at the MCRControl class level
-            - boardCommunicationState: push the serial port state up to MCRControl class.  True if the serial port is open and communication is possible, False otherwise
+            Args:
+                parent: The ``MCRControl`` instance.  All communication goes through its serial port.
+                serialPortName: Serial port name.
             '''
             self.parent = parent
             self.serialPort = None
