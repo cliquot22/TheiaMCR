@@ -212,7 +212,7 @@ moveRel(steps, correctForBL=True)
 
 Move by `steps`, −10000 – +10000. Positive is toward `maxSteps`. `0` does nothing. With the PI limit on, the move is shortened to stay between the hard stops and on the near side of the PI. With it off, the move isn't shortened.
 
-With `correctForBL`, focus and zoom moves toward the PI go up to 60 steps past the target and come back. With the PI limit on, this only applies if `PISide` is `1`.
+With `correctForBL`, focus and zoom moves toward the PI go up to 60 steps past the target and come back.
 
 **Returns** as `moveAbs`.
 
@@ -298,7 +298,7 @@ In `TheiaMCR.errList`, and also directly in `TheiaMCR`, e.g. `TheiaMCR.ERR_OK`:
 
 ## Error list
 
-Errors are added to the list `TheiaMCR.errList.finalError` as `[error code, module number, line number]`.
+Errors are added to the list `TheiaMCR.errList.finalError` as `[error code, module number, line number]`. The list keeps the last 100 errors.
 
 | Function | Description |
 |---|---|

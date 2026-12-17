@@ -822,6 +822,7 @@ class MCRControl():
             
             # check if step is past PI position
             # NOTE: the PI is outside the design range of the motors so there should be no reason to move beyond the PI step
+            # (to be confirmed for all lenses)
             additionalMoveSteps = 0
             if (self.PISide == 1 and step > self.PIStep) or (self.PISide == -1 and step < self.PIStep):
                 if self.respectLimits:
@@ -874,8 +875,8 @@ class MCRControl():
             Args:
                 steps: Number of steps, -10000 to 10000.  Floats are rounded.  0 does nothing.
                 correctForBL: True to correct for lens backlash on moves toward the PI: the motor goes up to 60 steps past the
-                    target and comes back.  The correction is made smaller if it would pass the PI.  With ``respectLimits`` True
-                    it is only applied if the PI is at the high end (``PISide`` is 1).
+                    target and comes back.  The correction is made smaller if it would pass the PI (or the end of the range
+                    if ``respectLimits`` is False).  Not used for the iris.
 
             Returns:
                 int: ``ERR_OK`` (0), ``ERR_BAD_MOVE`` (-62) if the move failed, ``ERR_RANGE`` (-69) if a parameter is invalid (nothing
@@ -903,10 +904,12 @@ class MCRControl():
 
             # move the motor
             success = False
-            blCorrection = MCR_BACKLASH_OVERSHOOT
-            if correctForBL and (steps * self.PISide > 0):
+            if correctForBL and self.motorID in MCR_FOCUS_ZOOM_MOTORS_IDS and (steps * self.PISide > 0):
                 # moving towards PI, add backlash adjustment and keep any moves within PI limit or min/max limits
-                blCorrection = max(0,min(MCR_BACKLASH_OVERSHOOT, self.PIStep * ((self.PIStep if self.respectLimits else (self.maxSteps if self.PIStep > 0 else 0)) - (steps + self.currentStep))))
+                # (the PI can be at the high end or the low end of the range so PISide gives the direction)
+                limitStep = self.PIStep if self.respectLimits else (self.maxSteps if self.PISide == 1 else 0)
+                stepsToLimit = (limitStep - (self.currentStep + steps)) * self.PISide
+                blCorrection = max(0, min(MCR_BACKLASH_OVERSHOOT, stepsToLimit))
 
                 success = self._motorMove(steps + self.PISide * blCorrection, self.currentSpeed, self.acceleration)
                 if success and blCorrection > 0: 
@@ -983,7 +986,7 @@ class MCRControl():
             state = checkedState
 
             # NOTE: the PI is outside the design range of the motors so there should be no reason to turn the limit off
-            # and move beyond the PI step in normal use
+            # and move beyond the PI step in normal use (to be confirmed for all lenses)
             MCRControl.log.info(f'PI limit for {"focus" if self.motorID == MCR_FOCUS_MOTOR_ID else "zoom"} set to {state}')
             self.respectLimits = state
             self._regardLimits(state, self.PISide)

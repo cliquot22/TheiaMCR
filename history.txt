@@ -1,4 +1,9 @@
 # revision history
+    (not released) bug: moveRel() did not correct for backlash when the PI is at the low end (TL410 zoom) and the PI limit is on.
+                    With the limit off, the correction was limited to the wrong end of the range.
+                bug: moveRel() to a target 1-59 steps before the PI used the full 60 step correction (all lenses), which ran into the PI
+                    limit.  The correction is now the number of steps left to the PI.
+                the error list (errList.finalError) keeps the last 100 errors (it grew in memory until clearErrorList() was called)
     (not released) bug: the iris homingSpeed was not used, the iris always homed at 100 pps (home() and irisInit())
                 comments: the PI is outside the design range of the motors so there should be no reason to move beyond the PI step
     (not released) documentation (no change to the module code)

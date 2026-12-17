@@ -91,7 +91,7 @@ Add it after creating `MCRControl`, which replaces any `StreamHandler` on this l
 
 ## Error list
 
-Every error is also added to a list in memory:
+Every error is also added to a list in memory, which keeps the last 100 errors:
 
 ```python
 import TheiaMCR
@@ -99,7 +99,7 @@ import TheiaMCR
 for error in TheiaMCR.errList.finalError:
     print(TheiaMCR.decipher(error))
 TheiaMCR.printErrorListToLog()
-TheiaMCR.clearErrorList()       # the list grows until it is cleared
+TheiaMCR.clearErrorList()
 ```
 
 Read the list as `TheiaMCR.errList.finalError`. The copy `TheiaMCR.finalError` is out of date after `clearErrorList()`.
