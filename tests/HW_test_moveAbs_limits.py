@@ -11,7 +11,6 @@ What the lens should do (watch the focus motor):
             the lens moves to home (6959 -> 7959), then to 4000.
     2.      PI limit off (setRespectLimits(False)), moveAbs(4000):
             the limit is turned on for the move; the lens moves to home (4000 -> 7959), then to 4000.
-            This is the issue #5 case: before the fix the lens did not stop at home and the move timed out (-62).
     3.      PI limit off, moveAbs(8100), past home:
             the lens moves to home (4000 -> 7959) and stops there; the limit is turned off; then the lens moves
             141 steps past home to 8100 (toward the end of the range).
