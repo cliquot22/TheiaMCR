@@ -154,7 +154,7 @@ class TestErrorPropagation(unittest.TestCase):
         # So we need to ensure the error indicator is properly set
         # Current implementation may not fail as expected - this test documents actual behavior
         with patch.object(self.mcr_instance.MCRBoard.com, '_sendCmd', 
-                         return_value=bytearray([0x66, 0x01, 0x0D])):  # Error response with 0x01
+                         return_value=bytearray([0x74, 0x01, 0x0D])):  # Error response with 0x01
             result = self.mcr_instance.focus.writeMotorSetup(
                 useWideFarStop=True, 
                 useTeleNearStop=False, 
@@ -179,7 +179,7 @@ class TestErrorPropagation(unittest.TestCase):
         self.mcr_instance.focus.currentStep = 4000
         
         with patch.object(self.mcr_instance.focus.com, '_sendCmd', 
-                         return_value=bytearray([0x73, 0x01, 0x0D])):  # Error with 0x01
+                         return_value=bytearray([0x74, 0x01, 0x0D])):  # Error with 0x01
             result = self.mcr_instance.focus._motorMoveTo(5000, 1200)
         
         # Should return False on error
@@ -192,7 +192,7 @@ class TestErrorPropagation(unittest.TestCase):
         self.mcr_instance.focus.currentStep = 4000
         
         with patch.object(self.mcr_instance.focus.com, '_sendCmd', 
-                         return_value=bytearray([0x62, 0x01, 0x0D])):  # Error response
+                         return_value=bytearray([0x74, 0x01, 0x0D])):  # Error response
             result = self.mcr_instance.focus.moveRel(500)
         
         # Should return error code
@@ -203,7 +203,7 @@ class TestErrorPropagation(unittest.TestCase):
         self.mcr_instance.focus.currentStep = 4000
         
         with patch.object(self.mcr_instance.focus.com, '_sendCmd', 
-                         return_value=bytearray([0x73, 0x01, 0x0D])):  # Error response
+                         return_value=bytearray([0x74, 0x01, 0x0D])):  # Error response
             result = self.mcr_instance.focus.moveAbs(5000)
         
         # Should return error code
@@ -289,7 +289,7 @@ class TestErrorPropagation(unittest.TestCase):
             # Skip readBoardSN due to IndexError bug
         
         with patch.object(self.mcr_instance.focus.com, '_sendCmd',
-                         return_value=bytearray([0x62, 0x01, 0x0D])):
+                         return_value=bytearray([0x74, 0x01, 0x0D])):
             self.mcr_instance.focus.moveRel(100)
         
         # Should have multiple errors logged
@@ -316,7 +316,7 @@ class TestErrorPropagation(unittest.TestCase):
         self.mcr_instance.focus.currentStep = initial_position
         
         with patch.object(self.mcr_instance.focus.com, '_sendCmd', 
-                         return_value=bytearray([0x62, 0x01, 0x0D])):  # Error response
+                         return_value=bytearray([0x74, 0x01, 0x0D])):  # Error response
             result = self.mcr_instance.focus.moveRel(500)
         
         # Position should not have changed on error
@@ -329,12 +329,12 @@ class TestErrorPropagation(unittest.TestCase):
         """Test that failures on one motor don't affect another"""
         # Fail focus motor
         with patch.object(self.mcr_instance.focus.com, '_sendCmd', 
-                         return_value=bytearray([0x62, 0x01, 0x0D])):
+                         return_value=bytearray([0x74, 0x01, 0x0D])):
             focus_result = self.mcr_instance.focus.moveRel(100)
         
         # Zoom motor should still be operational (with good response)
         with patch.object(self.mcr_instance.zoom.com, '_sendCmd', 
-                         return_value=bytearray([0x62, 0x00, 0x0D])):
+                         return_value=bytearray([0x74, 0x00, 0x0D])):
             zoom_result = self.mcr_instance.zoom.moveRel(100)
         
         # Focus should have failed, zoom should succeed
@@ -425,12 +425,12 @@ class TestSerialPortFailure(unittest.TestCase):
         """Test that system can recover after communication errors"""
         # First call may or may not fail depending on error response handling
         with patch.object(self.mcr_instance.MCRBoard.com, '_sendCmd', 
-                         return_value=bytearray([0x62, 0x01, 0x0D])):
+                         return_value=bytearray([0x74, 0x01, 0x0D])):
             result1 = self.mcr_instance.focus.moveRel(100)
         
         # Second call should succeed (simulating recovery)
         with patch.object(self.mcr_instance.MCRBoard.com, '_sendCmd', 
-                         return_value=bytearray([0x62, 0x00, 0x0D])):
+                         return_value=bytearray([0x74, 0x00, 0x0D])):
             result2 = self.mcr_instance.focus.moveRel(100)
         
         # Second call should succeed
