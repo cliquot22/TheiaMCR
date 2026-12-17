@@ -6,6 +6,7 @@ _log = logging.getLogger(__name__)
 # global
 # store the error here that ends the program.  Read it out for display to the user.  
 finalError = []
+MAX_ERRORS = 100                    # maximum number of errors kept in finalError, the oldest are removed
 
 # common error codes
 # error formatted lists are of the form [err code, module, line]
@@ -29,6 +30,8 @@ def saveError(errNum:int, modNum:int, lineNum:int):
     '''
     Add an error to the error list ``finalError`` and log it.
 
+    The list keeps the last ``MAX_ERRORS`` (100) errors.  The oldest error is removed when it is full.
+
     Args:
         errNum: Error code (``ERR_...``).
         modNum: Number of the module that generated the error (``MOD_...``).
@@ -37,6 +40,7 @@ def saveError(errNum:int, modNum:int, lineNum:int):
     global finalError
     _log.error(f'ERROR: {errNum} {decipher(errNum)} in module {module(modNum)}, ln {lineNum}')
     finalError.append([errNum, modNum, lineNum])
+    del finalError[:-MAX_ERRORS]
 
 # clear the error list
 def clearErrorList():

@@ -30,10 +30,7 @@ The sign sets the direction. Positive steps always go toward `maxSteps`, whichev
 
 `moveRel(0)` does nothing and returns `0`.
 
-**Backlash correction** is on by default. When focus or zoom moves toward the PI, it goes up to 60 steps past the target and comes back, so every position is reached from the same direction. Moves away from the PI, and iris moves, go straight to the target.
-
-> [!NOTE]
-> If the PI is at the low end (TL410 zoom), the correction is not applied while the PI limit is on. Use `moveAbs()` when you need the best repeatability.
+**Backlash correction** is on by default. When focus or zoom moves toward the PI, it goes up to 60 steps past the target and comes back, so every position is reached from the same direction. Near the PI the overshoot is shorter, so it doesn't pass the PI. Moves away from the PI, and iris moves, go straight to the target.
 
 ## Check the result
 

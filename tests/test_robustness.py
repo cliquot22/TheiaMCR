@@ -83,7 +83,7 @@ class TestRepeatedCalls(_RobustnessTestCase):
         self.assertLess(growth, MAX_MEMORY_GROWTH, f'memory grew {growth} bytes over 4000 moves')
 
     def test_no_memory_growth_on_repeated_errors(self):
-        # the board replies with an error to every command.  err.finalError keeps every error until the
+        # the board replies with an error to every command.  err.finalError keeps the last 100 errors until the
         # calling program reads and clears it (err.clearErrorList()) so it is cleared here to measure the rest of the module
         self.board._reply = lambda cmd: bytes([cmd[0], 0x01, 0x0D])
         def failedMove():
