@@ -38,6 +38,19 @@ cd tests
 python -m unittest test_robustness.TestDisconnect.test_unplug_during_command -v
 ```
 
+### Hardware checks (real board)
+The unit tests never use a real board.  Scripts named `HW_test_*.py` in `tests/` run against a connected MCR board
+and lens, so they are not part of the suite: `run_all_tests.py` and unittest discovery only run files starting with
+`test_`, and pytest only files starting with `test_` or ending in `_test.py`.  Keep the `HW_` prefix for any new
+hardware script, or the unit test run would try to open the port.
+Set the `PORT` at the top of the script, connect the board, and run it from the project folder:
+
+| Script | What it checks | Lens |
+|---|---|---|
+| `HW_test_moveAbs_limits.py` | `moveAbs()` with the PI limit on and off, and past the PI (GitHub #5); every move should return OK without a timeout.  The lens moves; the file header lists what each move should look like. | TL1250 (focus) |
+
+Run them before a release that changes motor moves, the PI limit or the board communication.
+
 ### CRA report script test
 The test for the GitHub CRA report script is not part of this suite.  It tests the release tooling, not the
 module.  Run it after changing `.github/scripts/generate_cra_report.py`:
