@@ -16,15 +16,35 @@ For the `_sendCmd()` fuzz tests only, see:
 
 ## Running the tests
 
-### Full suite (use this for CRA evidence)
+### Full suite (testing)
 From the project root:
 ```bash
 python tests/run_all_tests.py
 ```
-The runner finds every `test_*.py` file in `tests/`, runs it, prints a summary, and writes the report file
-(see [Where to find the results](#where-to-find-the-results)).  It always tests the TheiaMCR code in this
-repository, even if a different TheiaMCR version is installed with pip.  It returns exit code 0 if all tests
-pass and 1 if any fail.
+The runner finds every `test_*.py` file in `tests/`, runs it and prints a summary.  It writes no files: the CRA
+test report is made after the release with `generate_CRA_evidence.py` (next section).  It always tests the
+TheiaMCR code in this repository, even if a different TheiaMCR version is installed with pip.  It returns exit
+code 0 if all tests pass and 1 if any fail.
+
+### CRA evidence after a release: generate_CRA_evidence.py
+Run it once per release, after the release is published and its workflows have finished (release step 8):
+```bash
+python tests/generate_CRA_evidence.py --out "<evidence folder>"
+```
+1. **Checks first,** and stops with a message (before the tests run) if one fails:
+   - the GitHub token works (see [Repository controls check](#repository-controls-check-py-09-and-the-github-token));
+   - the GitHub release for this version (`MCR_REVISION`, e.g. `v.3.5.4` → release `v3.5.4`) exists;
+   - this copy is exactly the released code: at the release tag's commit, with no uncommitted changes.
+     Check it out first with `git fetch --tags` and `git checkout v3.5.4`, and go back with `git checkout main`.
+2. **Runs all unit tests** and writes the test report `CRA-TR-002_TheiaMCR_<version>_UnitTests_<date>.md`.
+3. **Collects the repository controls** folder `CRA-GHS-002_TheiaMCR_<release>_RepoControls_<date>`
+   (`collect_repo_controls.py` for TheiaMCR).
+4. **Attaches the test report to the GitHub release,** only if all tests passed (the release is public).
+
+Both files go into the `--out` folder (default: `tests/`, where `.gitignore` keeps them out of the repository).
+Give the CRA technical file evidence folder as `--out` so they are archived directly.  The script ends with a
+summary; it returns exit code 0 only if all tests passed, the repository controls have no FAIL and the report was
+attached.  The PyPI 2FA screenshot is still collected by hand (the repository controls summary lists it).
 
 ### One test file
 ```bash
@@ -51,17 +71,21 @@ Set the `PORT` at the top of the script, connect the board, and run it from the 
 
 Run them before a release that changes motor moves, the PI limit or the board communication.
 
-### CRA report script test
-The test for the GitHub CRA report script is not part of this suite.  It tests the release tooling, not the
-module.  Run it after changing `.github/scripts/generate_cra_report.py`:
+### Test of the security report workflow script (cra-evidence-report.html)
+Not the unit test report: `cra-evidence-report.html` is the security report (CodeQL, Dependabot and secret-scanning
+alerts, SBOM) that the `cra-security-report` GitHub workflow makes with `.github/scripts/generate_cra_report.py`
+when a release is published (release step 7).  That script has its own test, which is not part of this suite
+because it tests the release tooling, not the module.  Run it only after changing `generate_cra_report.py`:
 ```bash
 python .github/tests/test_cra_report_script.py
 ```
+The unit test report (CRA-TR-002) is made by `generate_CRA_evidence.py` (above).
 
 ### Repository controls check (PY-09) and the GitHub token
 `collect_repo_controls.py` reads the repository settings from GitHub (branch rules, release runs, 2FA,
 collaborators, workflow token permissions, secret names, pinned actions) and saves them as evidence.  Run it once
-per release, after the release workflows have finished (step 8), for all three repositories at once:
+per release, after the release workflows have finished.  For TheiaMCR, `generate_CRA_evidence.py` runs it for you.
+To run it on its own, or for all three repositories at once:
 ```bash
 python .github/scripts/collect_repo_controls.py --repo cliquot22/TheiaMCR --repo cliquot22/TheiaMCR_C --repo cliquot22/lensIQ --out "<evidence folder>"
 ```
@@ -69,7 +93,7 @@ It creates one `CRA-GHS-00x_<repository>_<release>_RepoControls_<date>` folder p
 e.g. `CRA-GHS-002_TheiaMCR_v3.5.3_RepoControls_2026-12-10`.  The release is the `--tag` given, or the latest release.
 Keep these folders in the CRA technical file, not in the repository (`.gitignore` excludes them).
 
-**When the token is needed.**  Only for this script.  Being logged in to the GitHub website does not help: a
+**When the token is needed.**  Only for this script and `generate_CRA_evidence.py`, which uses it.  Being logged in to the GitHub website does not help: a
 script in a terminal connects to GitHub's API separately from the browser and needs its own credential.  Without
 a token the public checks still run, but 2FA, collaborators, workflow token permissions, secrets and the actions
 policy are marked NOT RUN.  The token is **not** needed to run the unit tests, push with git (git has its own
@@ -146,13 +170,13 @@ Not covered by this suite (evidence comes from elsewhere):
 
 1. **Console:** each test is listed with `ok`, `FAIL` or `ERROR`, followed by a summary and the full traceback
    of every failure.
-2. **Report file:** written to the `tests/` folder as
+2. **Report file:** written only by `generate_CRA_evidence.py` (after a release), to its `--out` folder, as
    ```
    CRA-TR-002_TheiaMCR_<version>_UnitTests_<date>.md
    ```
    for example `CRA-TR-002_TheiaMCR_v3.5.2_UnitTests_2026-10-07.md`.
-   - `<version>` comes from `MCR_REVISION` in `TheiaMCR/TheiaMCR.py`.  Update it before the final run for a
-     release, or the report will carry the old version number.
+   - `<version>` comes from `MCR_REVISION` in `TheiaMCR/TheiaMCR.py`; `generate_CRA_evidence.py` checks that it
+     matches the release.
    - `<date>` is the run date only, so running the suite again on the same day overwrites that day's report.
    - The report lists the platform, test counts, pass rate, every test that ran, and the traceback of every
      failure.
@@ -201,30 +225,27 @@ After a fix, run the whole suite again, not only the failing test.
 
 ## Next steps after a test run
 
-Do these for each release.  Steps 1–7 are in this repository and on GitHub/PyPI; steps 8–9 are in the CRA
+Do these for each release.  Steps 1–8 are in this repository and on GitHub/PyPI; steps 9–10 are in the CRA
 technical file.
 
 ### Before the release
 1. **Version numbers:** update `MCR_REVISION` in `TheiaMCR/TheiaMCR.py` and `version` in `pyproject.toml`.
 2. **History:** add the changes to `history.txt`, including any change in test results or new tests.
 3. **Final test run:** run `python tests/run_all_tests.py`.  All tests should pass.  If a failure is
-   accepted for this release, record why in the CRA risk assessment (step 8).
-4. **Push the code:** commit the changes and push everything to `main`.  The test report is not committed:
-   `tests/CRA-TR-*.md` is in `.gitignore` because the repository is public.  The report is attached to the
-   GitHub release in step 5 and archived in the CRA technical file in step 9.  Keep the older reports in the
-   evidence folder; they are the regression history.
+   accepted for this release, record why in the CRA risk assessment (step 9).
+4. **Push the code:** commit the changes and merge them into `main` through a pull request (see `CLAUDE.md`).
+   The test report is made after the release (step 8) and is not committed: the repository is public.
 
 ### Publishing the GitHub release
 5. **Create the release** from the pushed `main` commit, on GitHub or with the GitHub CLI:
    - **GitHub:** *Releases* → *Draft a new release* → *Choose a tag*, type the new tag (e.g. `v3.5.2`, no dot
      after the `v`, matching the earlier tags) and create it on publish, target `main` → title (e.g.
-     `v3.5.2`) → paste this version's lines from `history.txt` as the release notes → drag the unit test
-     report from step 3 into *Attach binaries* → *Publish release*.
-   - **GitHub CLI** (the report file is attached to the release):
+     `v3.5.2`) → paste this version's lines from `history.txt` as the release notes → *Publish release*.
+   - **GitHub CLI:**
      ```bash
-     gh release create v3.5.2 tests/CRA-TR-002_TheiaMCR_v3.5.2_UnitTests_<date>.md --target main --title "v3.5.2" --notes "<this version's lines from history.txt>"
+     gh release create v3.5.2 --target main --title "v3.5.2" --notes "<this version's lines from history.txt>"
      ```
-   Attach only an all-pass report: the release is public.
+   The test report is attached later, by `generate_CRA_evidence.py` (step 8).
    A saved draft does not start the CRA workflow; it runs only when the release is published.
 6. **PyPI upload (automatic, after your approval):** publishing the release starts the `publish-pypi` workflow.
    It checks that the release tag, `version` in `pyproject.toml` and `MCR_REVISION` match, and builds the wheel
@@ -254,25 +275,37 @@ technical file.
    If the version check failed, nothing was uploaded: fix the version numbers, delete the release and its tag,
    and create the release again.
 
+8. **Make the CRA evidence** when the workflows in step 7 have finished (see
+   [CRA evidence after a release](#cra-evidence-after-a-release-generate_cra_evidencepy)):
+   ```bash
+   git fetch --tags
+   git checkout v3.5.2
+   python tests/generate_CRA_evidence.py --out "<evidence folder>"
+   git checkout main
+   ```
+   It runs the unit tests, writes the test report, collects the repository controls folder, and attaches the test
+   report to the release.  Then add the PyPI 2FA screenshot to the evidence folder.
+
 ### Updating the CRA documents
-8. **Update the risk assessment (CRA-RA-002):**
+9. **Update the risk assessment (CRA-RA-002):**
    - **Section 3, test catalog:** fill in Result, Version & Date Tested, and Evidence Reference.
-     - PY-01, PY-02, PY-03, PY-10, PY-11: the unit test report from step 3 (attached to the GitHub release).
-     - PY-13: the unit test report from step 3 plus the logging review record.
-     - PY-16: the unit test report from step 3 for cases (a) and (b), plus the manual test record for case (c).
+     - PY-01, PY-02, PY-03, PY-10, PY-11: the unit test report from step 8 (attached to the GitHub release).
+     - PY-13: the unit test report from step 8 plus the logging review record.
+     - PY-16: the unit test report from step 8 for cases (a) and (b), plus the manual test record for case (c).
      - PY-04, PY-05, PY-07: `cra-evidence-report.html` on the GitHub release (include the Actions run number).
      - PY-06: the SBOM JSON file on the GitHub release and the CRA SBOM document.
      - PY-08: the `CRA-PY08_..._PyPI_Integrity.md` report on the GitHub release (include the Actions run number).
-     - PY-09: the `CRA-GHS-002_TheiaMCR_<release>_RepoControls_<date>` evidence folder from `collect_repo_controls.py` (run it
-       now, with the GitHub token), plus the PyPI 2FA screenshot.
+     - PY-09: the `CRA-GHS-002_TheiaMCR_<release>_RepoControls_<date>` evidence folder from step 8, plus the PyPI
+       2FA screenshot.
      - Manual review items (PY-12, PY-15): record who reviewed what, on which
        version, and the result.
    - **Section 4, risk register:** if a test result or a fix changes the likelihood, impact or mitigation of a
      risk, update its row and the residual risk.
    - **Section 5, findings summary:** update the counts and the outstanding items.
-9. **Archive the evidence:** copy the unit test report, `cra-evidence-report.html`, the SBOM file and the PyPI
-   integrity report into the CRA technical file evidence folder, so the evidence references in CRA-RA-002 point
-   to files that exist there.
+10. **Archive the evidence:** copy `cra-evidence-report.html`, the SBOM file and the PyPI integrity report from
+   the release into the CRA technical file evidence folder (the test report and the repository controls folder are
+   already there if step 8 used it as `--out`), so the evidence references in CRA-RA-002 point to files that
+   exist there.
 
 ### When tests are added or changed
 - Name new test files `test_*.py` so `run_all_tests.py` finds them.
