@@ -265,7 +265,7 @@ technical file.
    - from `cra-security-report`: `cra-evidence-report.html` and the SBOM JSON file.  If the report status is
      `REVIEW REQUIRED`, review the open code-scanning, Dependabot or secret-scanning alerts it lists before
      signing off.
-   - from `publish-pypi`: `CRA-GHS-002_TheiaMCR_<tag>_PyPI-Integrity_<date>.md`.  It shows that the files on PyPI match
+   - from `publish-pypi`: `CRA-GHS-002_TheiaMCR_<tag>_PyPI-Integrity_<date>.md` (date in Pacific time).  It shows that the files on PyPI match
      their published SHA-256, that pip rejects a copy with one byte changed, and that each file's provenance
      names this repository.  The check can also be run at any time with
      `python .github/scripts/verify_pypi_integrity.py --version 3.5.2 --require-provenance`.
