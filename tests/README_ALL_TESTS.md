@@ -71,12 +71,15 @@ Set the `PORT` at the top of the script, connect the board, and run it from the 
 
 Run them before a release that changes motor moves, the PI limit or the board communication.
 
-### CRA report script test
-The test for the GitHub CRA report script is not part of this suite.  It tests the release tooling, not the
-module.  Run it after changing `.github/scripts/generate_cra_report.py`:
+### Test of the security report workflow script (cra-evidence-report.html)
+Not the unit test report: `cra-evidence-report.html` is the security report (CodeQL, Dependabot and secret-scanning
+alerts, SBOM) that the `cra-security-report` GitHub workflow makes with `.github/scripts/generate_cra_report.py`
+when a release is published (release step 7).  That script has its own test, which is not part of this suite
+because it tests the release tooling, not the module.  Run it only after changing `generate_cra_report.py`:
 ```bash
 python .github/tests/test_cra_report_script.py
 ```
+The unit test report (CRA-TR-002) is made by `generate_CRA_evidence.py` (above).
 
 ### Repository controls check (PY-09) and the GitHub token
 `collect_repo_controls.py` reads the repository settings from GitHub (branch rules, release runs, 2FA,
