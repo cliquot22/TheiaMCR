@@ -101,6 +101,26 @@ def notRun(status):
     return status in (401, 403)
 
 
+TOKEN_HELP = ('Create a new classic token (scopes repo and read:user) as described in tests/README_ALL_TESTS.md, '
+              '"Repository controls check (PY-09) and the GitHub token".')
+
+
+def tokenProblem(gh):
+    """
+    Check the token before anything else: GitHub rejects every request with an invalid token, even public ones.
+    Return None if the token works, otherwise a message that says what is wrong and how to fix it.
+    """
+    if not gh.token:
+        return 'No GitHub token found (GH_TOKEN, GITHUB_TOKEN or a GitHub CLI login).  ' + TOKEN_HELP
+    status, data = gh.get('/user')
+    if status == 401:
+        return ('The GitHub token was rejected (401 Bad credentials): it has expired, was revoked or was mistyped.  '
+                + TOKEN_HELP)
+    if status != 200:
+        return f'The GitHub token could not be checked ({status} {data.get("message")}).'
+    return None
+
+
 def workflowFiles(gh, repo, ref):
     """Return {filename: text} for the files in .github/workflows at ref."""
     status, listing = gh.get(f'/repos/{repo}/contents/.github/workflows?ref={ref}')
@@ -373,9 +393,14 @@ def main():
     if hasattr(sys.stdout, 'reconfigure'):          # the summary has non-ASCII characters (Windows console)
         sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     token = findToken()
+    gh = GitHub(token)
     if not token:
         print('No token found (GH_TOKEN, GITHUB_TOKEN or gh auth login): only the public checks will run.\n')
-    gh = GitHub(token)
+    else:
+        problem = tokenProblem(gh)
+        if problem:
+            # an invalid token makes every request fail, so stop here with a message about the token
+            sys.exit(f'{problem}\nTo run only the public checks, run without a token (remove GH_TOKEN and GITHUB_TOKEN).')
     results = [checkRepository(gh, repo, args.tag, args.out) for repo in args.repo]
     return 1 if 'FAIL' in results else 0
 

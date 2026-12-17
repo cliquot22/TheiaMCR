@@ -1,6 +1,10 @@
 """
-Unified Test Runner for TheiaMCR
-Runs fuzz tests, error propagation tests, and generates test report
+Unified Test Runner for TheiaMCR (testing)
+
+    python tests/run_all_tests.py
+
+Runs all unit tests in tests/ (files named test_*.py) and prints the results.  No files are written.
+The CRA release evidence (test report, repository controls) is made after the release with generate_CRA_evidence.py.
 """
 
 import unittest
@@ -25,8 +29,15 @@ def get_mcr_revision():
         return 'unknown'
 
 
-def run_all_tests():
-    """Run all tests and generate report"""
+def run_all_tests(writeReport=False, outDir=TESTS_DIR):
+    """
+    Run all tests and print the results.
+    ### input:
+    - writeReport: True to write the CRA-TR-002 test report (used by generate_CRA_evidence.py)
+    - outDir: folder for the report
+    ### return:
+    [exit code (0 all passed, 1 failed), report file path or None]
+    """
     
     print("="*70)
     print("TheiaMCR Comprehensive Test Suite")
@@ -84,19 +95,20 @@ def run_all_tests():
             print(f"\n{test}:")
             print(traceback)
     
-    # Generate test report file
-    report_filename = generate_test_report(result, elapsed_time, suite=suite, executed_tests=executed_test_ids)
-    
+    # Generate test report file (evidence mode only)
+    report_filename = None
+    if writeReport:
+        report_filename = generate_test_report(result, elapsed_time, suite=suite, executed_tests=executed_test_ids, outDir=outDir)
+
     # Final status
     print("="*70)
-    if result.wasSuccessful():
-        print("[PASS] ALL TESTS PASSED")
-        print(f"[PASS] Test report saved to: {report_filename}")
-        return 0
+    status = "[PASS] ALL TESTS PASSED" if result.wasSuccessful() else "[FAIL] SOME TESTS FAILED"
+    print(status)
+    if report_filename:
+        print(f"{status[:6]} Test report saved to: {report_filename}")
     else:
-        print("[FAIL] SOME TESTS FAILED")
-        print(f"[FAIL] Test report saved to: {report_filename}")
-        return 1
+        print("No report written (testing).  The release evidence is made with generate_CRA_evidence.py.")
+    return (0 if result.wasSuccessful() else 1), report_filename
 
 
 def get_product_revision_code(product_name='TheiaMCR'):
@@ -137,12 +149,13 @@ def collect_test_cases(suite):
     return collected
 
 
-def generate_test_report(result, elapsed_time, suite=None, executed_tests=None):
+def generate_test_report(result, elapsed_time, suite=None, executed_tests=None, outDir=TESTS_DIR):
     """Generate a detailed Markdown test report with the executed tests listed."""
     timestamp = datetime.now().strftime('%Y-%m-%d')
     version = normalize_version_for_filename(get_mcr_revision())
     report_name = f"CRA-{get_product_revision_code()}_TheiaMCR_{version}_UnitTests_{timestamp}.md"
-    filepath = os.path.join(os.path.dirname(__file__), report_name)
+    os.makedirs(outDir, exist_ok=True)
+    filepath = os.path.join(outDir, report_name)
 
     bugs = analyze_bugs(result)
     success_count = result.testsRun - len(result.failures) - len(result.errors)
@@ -277,7 +290,7 @@ def generate_test_report(result, elapsed_time, suite=None, executed_tests=None):
         f.write("---\n\n")
         f.write(f"**Report Generated**: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n\n")
         f.write(f"**MCR Version**: {get_mcr_revision()}\n\n")
-        f.write("**Test Command**: `python run_all_tests.py`\n")
+        f.write("**Test Command**: `python tests/generate_CRA_evidence.py`\n")
 
     print(f"\nDetailed test report saved to: {filepath}")
     return filepath
@@ -403,4 +416,6 @@ def print_test_statistics():
 
 
 if __name__ == '__main__':
-    sys.exit(run_all_tests())
+    if hasattr(sys.stdout, 'reconfigure'):              # the test output has non-ASCII characters (Windows console)
+        sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+    sys.exit(run_all_tests()[0])
