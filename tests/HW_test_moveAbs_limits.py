@@ -52,12 +52,13 @@ PAST_TARGET = 8100          # past the PI, below the end of the range
 
 def move(description, target):
     """Move the focus motor with moveAbs() and print the result, the time and the step count."""
+    print(f'{description:<32} moveAbs({target}), respectLimits {MCR.focus.respectLimits}')
     start = time.monotonic()
     result = MCR.focus.moveAbs(target)
     elapsed = time.monotonic() - start
     status = 'OK' if result == err.ERR_OK else f'FAILED ({result}: {err.decipher(result)})'
-    print(f'{description:<48} moveAbs({target}) -> {status:<10} {elapsed:5.1f} s   '
-          f'currentStep {MCR.focus.currentStep}   respectLimits {MCR.focus.respectLimits}')
+    print(f' -> {status:<10} {elapsed:5.1f} s   currentStep {MCR.focus.currentStep}')
+    time.sleep(3)  # wait a few seconds for the lens to settle before the next move
     return result == err.ERR_OK
 
 
