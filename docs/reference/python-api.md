@@ -92,7 +92,7 @@ Initialize the focus or zoom motor and, by default, move it to the PI home posit
 irisInit(steps, move=True, homingSpeed=-1)
 ```
 
-Initialize the iris and, by default, move it to step 0 (open). The iris has no PI. `homingSpeed` (10 – 200) is stored but not used: the iris homes at 100 pps. Returns as `focusInit`.
+Initialize the iris and, by default, move it to step 0 (open). The iris has no PI. `homingSpeed` is 10 – 200 pps. Any other value logs a warning and uses 100. Returns as `focusInit`.
 
 ### IRCInit
 
@@ -176,7 +176,7 @@ Use `MCR.focus`, `MCR.zoom`, `MCR.iris` and `MCR.IRC`, after calling their init 
 | [`moveRel`](#moverel) | ✓ | ✓ | | Move by a number of steps |
 | [`state`](#state) | | | ✓ | Switch the IR filter |
 | [`setMotorSpeed`](#setmotorspeed-sethomingspeed) | ✓ | ✓ | | Speed for moves |
-| [`setHomingSpeed`](#setmotorspeed-sethomingspeed) | ✓ | | | Speed for homing |
+| [`setHomingSpeed`](#setmotorspeed-sethomingspeed) | ✓ | ✓ | | Speed for homing |
 | [`setRespectLimits`](#setrespectlimits) | ✓ | | | PI limit on or off |
 | [`readMotorSetup`](#readmotorsetup) | ✓ | ✓ | ✓ | Read the setup stored on the board |
 | [`writeMotorSetup`](#writemotorsetup) | ✓ | ✓ | ✓ | Write the setup stored on the board |
@@ -188,7 +188,7 @@ Use `MCR.focus`, `MCR.zoom`, `MCR.iris` and `MCR.IRC`, after calling their init 
 home()
 ```
 
-Focus and zoom go to the PI switch at `homingSpeed`, backing away first if past it, and `currentStep` is set to `PIStep`. If the PI limit was off, it is turned on for the move and then off again. The iris goes to step 0 at 100 pps.
+Focus and zoom go to the PI switch at `homingSpeed`, backing away first if past it, and `currentStep` is set to `PIStep`. If the PI limit was off, it is turned on for the move and then off again. The iris goes to step 0 at `homingSpeed`. Moves after homing use `currentSpeed`.
 
 **Returns** `ERR_OK`, `ERR_BAD_MOVE`, or `ERR_NOT_SUPPORTED` (IRC).
 
@@ -233,7 +233,7 @@ setMotorSpeed(speed)
 setHomingSpeed(speed)
 ```
 
-Set `currentSpeed` (for moves) or `homingSpeed` (for `home()`): focus and zoom 200 – 2000 pps, iris 10 – 200 pps. They are kept in the module, not on the board. `setHomingSpeed` has no effect on the iris, and neither has any effect on the IRC. Return `ERR_OK` or `ERR_RANGE`.
+Set `currentSpeed` (for moves) or `homingSpeed` (for `home()`): focus and zoom 200 – 2000 pps, iris 10 – 200 pps. They are kept in the module, not on the board. Neither has any effect on the IRC. Return `ERR_OK` or `ERR_RANGE`.
 
 ### setRespectLimits
 
@@ -242,7 +242,7 @@ Set `currentSpeed` (for moves) or `homingSpeed` (for `home()`): focus and zoom 2
 setRespectLimits(state)
 ```
 
-Focus and zoom only. `True` stops the motor at the PI, and `False` lets it go past. Also changes the limit stop setting on the board. Returns the current setting, or `None` for the iris and IRC. See [Motor settings](../guides/motor-settings.md#pi-limit).
+Focus and zoom only. `True` stops the motor at the PI, and `False` lets it go past. The PI is outside the design range of the motors, so leave this on in normal use. Also changes the limit stop setting on the board. Returns the current setting, or `None` for the iris and IRC. See [Motor settings](../guides/motor-settings.md#pi-limit).
 
 ### readMotorSetup
 

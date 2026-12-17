@@ -421,8 +421,8 @@ class MCRControl():
         Args:
             steps: Total number of steps, 0 - 65535.
             move: True to move to step 0 now, False to initialize without moving.
-            homingSpeed: Stored in ``iris.homingSpeed`` (10 - 200 pps, any other value uses 100) but not used:
-                ``iris.home()`` always runs at 100 pps.
+            homingSpeed: Speed for ``home()``, 10 - 200 pps.  Any other value, including the default -1, logs a warning and
+                uses 100 pps.
 
         Returns:
             bool: True if the motor was initialized.  False if the board is not initialized, a parameter is out of range, or
@@ -663,7 +663,7 @@ class MCRControl():
             PIStep (int): Step number of the photo interrupter (PI) home position.  0 for the iris.
             PISide (int): 1 if the PI is nearer ``maxSteps``, -1 if it is nearer step 0.
             currentSpeed (int): Speed for moves (pps).
-            homingSpeed (int): Speed for ``home()`` (pps).  Not used for the iris.
+            homingSpeed (int): Speed for ``home()`` (pps).
             respectLimits (bool): True if focus and zoom stop at the PI position.
             motorID (int): Motor number on the board: 1 focus, 2 zoom, 3 iris, 4 IRC.
             acceleration (int): Reserved, not sent to the board.
@@ -738,7 +738,7 @@ class MCRControl():
 
             Focus and zoom move to the PI switch at ``homingSpeed``.  If the motor is past the PI it backs away first.  If
             ``respectLimits`` is False the limit is turned on for this move and then off again.  The iris moves to the open
-            hard stop (step 0) at 100 pps.
+            hard stop (step 0) at ``homingSpeed``.  Moves after homing use ``currentSpeed``.
 
             Returns:
                 int: ``ERR_OK`` (0), ``ERR_BAD_MOVE`` (-62) if the move failed, or ``ERR_NOT_SUPPORTED`` (-73) for the IRC.
@@ -755,7 +755,7 @@ class MCRControl():
                 setIgnoreLimitsToFalse = True
                 self.setRespectLimits(True)
 
-            homeSpeed = self.homingSpeed if self.motorID in MCR_FOCUS_ZOOM_MOTORS_IDS else MCR_IRIS_DEFAULT_SPEED
+            # homing uses homingSpeed (all stepper motors).  currentSpeed is not changed, so moves after homing run at the normal speed
             # if the step count is beyond the PI position, move back a bit first
             if (self.PISide == 1 and self.currentStep > self.PIStep) or (self.PISide == -1 and self.currentStep < self.PIStep):
                 # move away from PI first
@@ -768,7 +768,7 @@ class MCRControl():
                     return err.ERR_BAD_MOVE
             
             # move the motor to home PI position
-            success = self._motorMoveTo(finalStep=self.PIStep, speed=homeSpeed, acceleration=self.acceleration)
+            success = self._motorMoveTo(finalStep=self.PIStep, speed=self.homingSpeed, acceleration=self.acceleration)
 
             # reset the respect limit state
             if setIgnoreLimitsToFalse: self.setRespectLimits(False)
@@ -789,8 +789,8 @@ class MCRControl():
             first.  The result does not depend on the starting position.
 
             Keep focus and zoom targets on the near side of the PI.  If the target is past the PI and ``respectLimits`` is True,
-            a warning is logged but ``currentStep`` is still set to the requested step, so it may not match the lens.  To go past
-            the PI use ``home()``, ``setRespectLimits(False)`` and ``moveRel()``.
+            a warning is logged but ``currentStep`` is still set to the requested step, so it may not match the lens.  The PI is
+            outside the design range of the motors, so there should be no reason to move past it.
 
             Args:
                 step: Target step, 0 - 10000.  Floats are rounded.  A target above ``maxSteps`` is changed to ``maxSteps``.
@@ -821,6 +821,7 @@ class MCRControl():
                 step = 0
             
             # check if step is past PI position
+            # NOTE: the PI is outside the design range of the motors so there should be no reason to move beyond the PI step
             additionalMoveSteps = 0
             if (self.PISide == 1 and step > self.PIStep) or (self.PISide == -1 and step < self.PIStep):
                 if self.respectLimits:
@@ -963,6 +964,7 @@ class MCRControl():
             Turn the PI limit on or off (focus and zoom only).
 
             With the limit on, the motor stops at the PI position.  With it off, the motor can move past the PI to the hard stop.
+            The PI is outside the design range of the motors, so there should be no reason to turn the limit off in normal use.
             This also changes the limit stop setting in the board memory, until it is changed again or the motor is initialized.
 
             Args:
@@ -980,6 +982,8 @@ class MCRControl():
                 return self.respectLimits
             state = checkedState
 
+            # NOTE: the PI is outside the design range of the motors so there should be no reason to turn the limit off
+            # and move beyond the PI step in normal use
             MCRControl.log.info(f'PI limit for {"focus" if self.motorID == MCR_FOCUS_MOTOR_ID else "zoom"} set to {state}')
             self.respectLimits = state
             self._regardLimits(state, self.PISide)
@@ -1013,10 +1017,9 @@ class MCRControl():
         # setHomingSpeed
         def setHomingSpeed(self, speed) -> int:
             '''
-            Set the speed for ``home()`` (focus and zoom).
+            Set the speed for ``home()``.  The speed for other moves is not changed.
 
-            The speed is stored in this module, not on the board.  It is accepted for the iris but not used: the iris always
-            homes at 100 pps.
+            The speed is stored in this module, not on the board.  It has no effect on the IRC.
 
             Args:
                 speed: Speed in pulses (steps) per second: 200 - 2000 for focus and zoom, 10 - 200 for the iris.

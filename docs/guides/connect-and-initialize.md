@@ -59,10 +59,10 @@ if MCR.focusInit(steps=8390, pi=7959, move=False):
 | Want to... | Call |
 |---|---|
 | Initialize without moving (you will call `home()` later) | `MCR.focusInit(8390, 7959, move=False)` |
-| Home focus or zoom at a different speed | `MCR.focusInit(8390, 7959, homingSpeed=800)` (200 – 2000 pps) |
+| Home at a different speed | `MCR.focusInit(8390, 7959, homingSpeed=800)` (focus, zoom 200 – 2000 pps, iris 10 – 200 pps) |
 | Home again later | `MCR.focus.home()` |
 
-Without `homingSpeed`, the log shows the harmless warning `Requested speed (-1) is outside range` and the default is used (1200 pps). The iris always homes at 100 pps.
+Without `homingSpeed`, the log shows the harmless warning `Requested speed (-1) is outside range` and the default is used (focus and zoom 1200 pps, iris 100 pps). The homing speed is only used to reach the home position. Moves after that use the normal motor speed.
 
 > [!NOTE]
 > Each init function writes the motor's step count, limit stop and speed range to the board. This replaces values written earlier with [`writeMotorSetup()`](motor-settings.md#motor-setup-stored-on-the-board).

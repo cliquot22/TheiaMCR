@@ -76,7 +76,7 @@ To change the speed, see [Motor settings](motor-settings.md#speed).
 Keep `moveAbs()` targets for focus and zoom on the near side of the PI: up to `PIStep` if `PISide` is `1`, or from `PIStep` if it is `-1`.
 
 > [!WARNING]
-> `moveAbs()` with a target past the PI returns `0` and sets `currentStep` to the target, even with the limit on, so `currentStep` may not match the lens. To use the range past the PI, turn the limit off and use `moveRel()`. See [Motor settings: PI limit](motor-settings.md#pi-limit).
+> `moveAbs()` with a target past the PI returns `0` and sets `currentStep` to the target, even with the limit on, so `currentStep` may not match the lens. The PI is outside the design range of the motors, so there should be no reason to move past it. See [Motor settings: PI limit](motor-settings.md#pi-limit).
 
 ## See also
 

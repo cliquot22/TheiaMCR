@@ -18,12 +18,14 @@ MCR.iris.setMotorSpeed(50)
 Both functions return `0`, or `-69` (`ERR_RANGE`) if the speed is out of range. The speed is kept in the module, not on the board, and is set back to the default when the motor is initialized.
 
 - `moveAbs()` uses the motor speed for the whole move, including the part to the home position.
-- The iris always homes at 100 pps. `setHomingSpeed()` has no effect on it.
+- The homing speed is used by `home()` and when a motor is initialized. Moves after that use the motor speed.
 - `focusInit()` and `zoomInit()` store a speed range of 100 – 1500 pps on the board. The module accepts up to 2000 pps, but speeds above 1500 are outside that stored range (see [Motor setup stored on the board](#motor-setup-stored-on-the-board)).
 
 ## PI limit
 
-By default focus and zoom stop at the PI home switch. To reach the part of the range past it, turn the limit off and use relative moves:
+By default focus and zoom stop at the PI home switch. The PI is outside the design range of the motors, so there should be no reason to move past it. Leave the limit on in normal use.
+
+For tests that do need to go past the PI, turn the limit off and use relative moves:
 
 ```python
 MCR.focus.home()
