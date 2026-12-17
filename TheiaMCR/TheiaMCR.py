@@ -52,6 +52,7 @@ MCR_FZ_MIN_ABS_STEP = -2000           # minimum absolute step for focus/zoom mot
 MCR_BACKLASH_OVERSHOOT = 60           # used to remove lens backlash, this should exceed lens maximum backlash amount
 MCR_HARDSTOP_TOLERANCE = 200          # additional move amount to be sure to pass home position from hard stop (works best to prevent motor reversing if >100 steps)
 MCR_MOVE_REST_TIME = 0.010            # (s) rest time between moves
+MCR_MOVE_DONE_REPLY = bytes([0x74, 0x00, 0x0D])     # board reply when a move (0x62, 0x66, 0x73) is done; anything else is a failed move
 
 ##### unhandled exception handlier ###############################
 _previousExceptHook = sys.excepthook
@@ -1420,8 +1421,9 @@ class MCRControl():
             response = bytearray(12)
             response = self.com._sendCmd(cmd, waitTime)
 
-            success = True
-            if response[1] != 0x00:
+            # a move only counts as done when the board replies exactly 74 00 0D
+            success = bytes(response) == MCR_MOVE_DONE_REPLY
+            if not success:
                 MCRControl.log.error(f"Error: motor 0x{self.motorID:02X} move command failed (timed out or bad response)")
 
                 # check the board is still connected and communication is possible.  
@@ -1439,7 +1441,7 @@ class MCRControl():
                     # Communication re-established, retry the move command once
                     MCRControl.log.info('Retrying motor move command...')
                     response = self.com._sendCmd(cmd, waitTime)
-                    success = response[1] == 0x00
+                    success = bytes(response) == MCR_MOVE_DONE_REPLY
                     if not success:
                         MCRControl.log.error(f"Error: motor 0x{self.motorID:02X} move command failed after retry")
                         err.saveError(err.ERR_SERIAL_PORT, err.MOD_MCR, err.errLine())
