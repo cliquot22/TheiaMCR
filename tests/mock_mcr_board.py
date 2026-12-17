@@ -70,6 +70,8 @@ class FakeMCRBoard:
             return bytes([0x79, 0x05, 0x50, 0x00, 0x00, 0x80, 0x95, 0x0D])
         if code == 0x6B:
             return b''                  # set communication path has no reply
+        if code in MOTION_COMMANDS:
+            return bytes([0x74, 0x00, 0x0D])    # the real board (FW 5.3.1) replies 0x74 0x00 0x0D when a move is done
         return bytes([code, 0x00, 0x0D])
 
     def _checkConnected(self):
