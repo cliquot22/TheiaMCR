@@ -41,7 +41,7 @@ Turn off backlash correction for these moves, because it goes up to 60 steps pas
 > [!WARNING]
 > With the limit off, the motor can reach the hard stops. Then `currentStep` is wrong. Call `home()` to recover.
 
-`setRespectLimits()` also changes the limit stop setting on the board, until you change it again or initialize the motor. It returns the new setting, or `None` for the iris and IRC, which have no PI. `home()` turns the limit on for the homing move and then restores your setting.
+`setRespectLimits()` also changes the limit stop setting on the board, until you change it again or initialize the motor. It returns the new setting, or `None` for the iris and IRC, which have no PI. `home()` and `moveAbs()` turn the limit on for the move by way of the PI and then restore your setting (`moveAbs()` restores it before any move past the PI).
 
 ## Motor setup stored on the board
 

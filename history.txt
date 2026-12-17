@@ -1,4 +1,10 @@
 # revision history
+    (not released) bug: moveAbs() after setRespectLimits(False) sent the 0x73 move (which homes on the PI) with the PI limit off on the board,
+                    so it timed out.  The limit is now turned on for that move and off again before a move past the PI (GitHub #5)
+                bug: a failed move was not retried after the serial port had been reopened (GitHub #5).  Only absolute moves (0x73,
+                    moveAbs() and home()) are retried; a failed relative move is not repeated because it may have run although its
+                    reply was lost
+                added tests for #5 (test_issue5_limits_and_retry.py)
     (not released) bug: moveRel() did not correct for backlash when the PI is at the low end (TL410 zoom) and the PI limit is on.
                     With the limit off, the correction was limited to the wrong end of the range.
                 bug: moveRel() to a target 1-59 steps before the PI used the full 60 step correction (all lenses), which ran into the PI

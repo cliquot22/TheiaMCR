@@ -786,7 +786,8 @@ class MCRControl():
             Move the motor to a step number.
 
             Focus and zoom move to the PI home position first and then to the step.  The iris moves to the open hard stop
-            first.  The result does not depend on the starting position.
+            first.  The result does not depend on the starting position.  If ``respectLimits`` is False, the limit is turned
+            on for the move by way of the PI (the board command homes on the PI) and off again before any move past the PI.
 
             Keep focus and zoom targets on the near side of the PI.  If the target is past the PI and ``respectLimits`` is True,
             a warning is logged but ``currentStep`` is still set to the requested step, so it may not match the lens.  The PI is
@@ -842,8 +843,17 @@ class MCRControl():
                     err.saveError(err.ERR_BAD_MOVE, err.MOD_MCR, err.errLine())
                     return err.ERR_BAD_MOVE
 
-            # move to absolute position 
-            success = self._motorMoveTo(finalStep=step, speed=self.currentSpeed, acceleration=self.acceleration)
+            # move to absolute position.  The 0x73 command homes on the PI, so the PI limit must be on for this move: after
+            # setRespectLimits(False) it is off in the board until it is changed again (GitHub issue #5)
+            restoreLimitsOff = False
+            if not self.respectLimits and self.motorID in MCR_FOCUS_ZOOM_MOTORS_IDS:
+                restoreLimitsOff = True
+                self.setRespectLimits(True)
+            # a target past the PI is reached in 2 moves: to the PI here, then the additional steps below
+            moveToStep = self.PIStep if additionalMoveSteps != 0 else step
+            success = self._motorMoveTo(finalStep=moveToStep, speed=self.currentSpeed, acceleration=self.acceleration)
+            # turn the limit off again before the move past the PI (and to keep the setting the calling program chose)
+            if restoreLimitsOff: self.setRespectLimits(False)
             if not success:
                 MCRControl.log.error(f"Error: Motor 0x{self.motorID:02X} move error")
                 err.saveError(err.ERR_BAD_MOVE, err.MOD_MCR, err.errLine())
@@ -871,6 +881,9 @@ class MCRControl():
             Positive steps move toward ``maxSteps`` and negative steps toward 0.  If ``respectLimits`` is True the move is
             shortened to stop at the PI position, at step 0 or at ``maxSteps``.  If it is False the move is not shortened and can
             reach a hard stop.  ``currentStep`` is then wrong until the motor is homed.
+
+            A failed relative move is not sent again, because it may have run although the board's reply was lost: then
+            ``currentStep`` is not changed and may not match the lens.  Use ``home()`` or ``moveAbs()`` to get a known position.
 
             Args:
                 steps: Number of steps, -10000 to 10000.  Floats are rounded.  0 does nothing.
@@ -1373,7 +1386,9 @@ class MCRControl():
         def _motorMoveCommand(self, FWCommand:int, steps:int, speed:int, acceleration:int=0, waitTime:int=0) -> bool:
             '''
             Format the rest of the motor move command byte string and send it.
-            ### input: 
+            If the move fails, the board communication is checked (the port is reopened if needed).  If it works, an absolute
+            move (0x73) is sent once more; a relative move (0x62, 0x66) is not, because it may have run although its reply was lost.
+            ### input:
             - FWCommand: firmware command byte (0x62, 0x66, 0x73)
             - steps: number of steps to move or, if absMove is True, the final step position (must be positive). 
             - speed: (pps) motor speed
@@ -1414,7 +1429,13 @@ class MCRControl():
                 boardCommunication = self.com._verifyCommunication()
                 MCRControl.log.warning(f'...Communication with MCR board {"re-established" if boardCommunication else "failed"}')
 
-                if self.parent.boardCommunicationState:
+                # retry only absolute moves (0x73): the board goes to the same position, so a repeat is safe.  A relative move
+                # (0x62, 0x66) may have run although its reply was lost, so repeating it could move the lens twice.
+                # Use the result of the check: after the port is reopened boardCommunicationState is still False (issue #5)
+                if boardCommunication and FWCommand != 0x73:
+                    MCRControl.log.warning(f'Relative move of motor 0x{self.motorID:02X} not repeated: it may have run although the reply was lost')
+                    success = False
+                elif boardCommunication:
                     # Communication re-established, retry the move command once
                     MCRControl.log.info('Retrying motor move command...')
                     response = self.com._sendCmd(cmd, waitTime)

@@ -55,7 +55,7 @@ else:
 | `-24` `ERR_NOT_INIT` | The motor is not initialized |
 | `-73` `ERR_NOT_SUPPORTED` | The IRC motor can't do this move |
 
-When a move fails, the module checks the connection. If the board still replies, it sends the move once more. If it had to reopen the serial port, it doesn't repeat the move.
+When a move fails, the module checks the connection and reopens the serial port if needed. If the connection works, an absolute move (`moveAbs()`, `home()`) is sent once more. A relative move (`moveRel()`) is not repeated, because it may have run although the board's reply was lost; call `home()` or `moveAbs()` to get a known position.
 
 ## Ranges
 

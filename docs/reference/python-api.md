@@ -199,7 +199,7 @@ Focus and zoom go to the PI switch at `homingSpeed`, backing away first if past 
 moveAbs(step)
 ```
 
-Go to `step`, 0 – `maxSteps`. Focus and zoom go to the PI first, and the iris to its open stop. A higher step up to 10000 is changed to `maxSteps`. Keep focus and zoom targets on the near side of the PI. See [Past the PI](../guides/move-motors.md#past-the-pi).
+Go to `step`, 0 – `maxSteps`. Focus and zoom go to the PI first, and the iris to its open stop. A higher step up to 10000 is changed to `maxSteps`. If the PI limit is off, it is turned on for the move to the PI and off again afterwards. Keep focus and zoom targets on the near side of the PI. See [Past the PI](../guides/move-motors.md#past-the-pi).
 
 **Returns** `ERR_OK`, `ERR_BAD_MOVE` (then call `home()`), `ERR_RANGE` (nothing was sent), or `ERR_NOT_SUPPORTED` (IRC).
 
@@ -213,6 +213,8 @@ moveRel(steps, correctForBL=True)
 Move by `steps`, −10000 – +10000. Positive is toward `maxSteps`. `0` does nothing. With the PI limit on, the move is shortened to stay between the hard stops and on the near side of the PI. With it off, the move isn't shortened.
 
 With `correctForBL`, focus and zoom moves toward the PI go up to 60 steps past the target and come back.
+
+A failed move is not sent again, because it may have run although the board's reply was lost; call `home()` or `moveAbs()` to get a known position.
 
 **Returns** as `moveAbs`.
 
