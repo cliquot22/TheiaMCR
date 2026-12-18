@@ -28,6 +28,11 @@
                 docstrings for every public function and class rewritten in Google style
                 added test_docs.py: runs the docs/ examples with the simulated board and checks signatures, docstrings and links
                 added unit test workflow (tests.yml)
+                added HW_test_full_board.py: hardware test of the whole module on a real board (Windows or Linux): port and
+                    permissions, board replies, second program on the port, motor init, moves and timing, PI limit, speeds,
+                    IR filter, unplug and reconnect, close and reopen; --report writes a results file
+                setCommunicationPath() docstring and docs/: after a change to UART or I2C the board is set back to USB by a
+                    command over UART or I2C (was: factory reset)
                 PyPI Documentation link points to docs/; mkdocs.yml to build the pages as a website (not published)
     v.3.5.3 261102 logging changes for the CRA logging review (PY-13):
                 bug: errList logged to the root logger, so the first error added a console handler to the calling program's root logger

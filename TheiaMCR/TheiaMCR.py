@@ -1616,8 +1616,8 @@ class MCRControl():
             Change the connection that the board uses: USB, UART or I2C.
 
             The board restarts (wait more than 700 ms) and the other connections are turned off.  This module only supports USB.
-            After a change to UART or I2C it can't communicate with the board until the board is factory reset.  See the motor
-            driver instructions at https://theiatech.com/mcr.
+            After a change to UART or I2C it can't communicate with the board until the board is set back to USB by a command
+            sent over UART or I2C.  See the motor driver instructions at https://theiatech.com/mcr.
 
             Args:
                 path: ``'I2C'`` or 0, ``'USB'`` or 1, ``'UART'`` or 2.  Strings are all upper case or all lower case.

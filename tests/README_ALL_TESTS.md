@@ -63,13 +63,16 @@ The unit tests never use a real board.  Scripts named `HW_test_*.py` in `tests/`
 and lens, so they are not part of the suite: `run_all_tests.py` and unittest discovery only run files starting with
 `test_`, and pytest only files starting with `test_` or ending in `_test.py`.  Keep the `HW_` prefix for any new
 hardware script, or the unit test run would try to open the port.
-Set the `PORT` at the top of the script, connect the board, and run it from the project folder:
+Connect the board and run them from the project folder.  `HW_test_moveAbs_limits.py` uses the `PORT` set at the top
+of the script; `HW_test_full_board.py` takes `--port` and `--lens` (see `--help`).
 
 | Script | What it checks | Lens |
 |---|---|---|
 | `HW_test_moveAbs_limits.py` | `moveAbs()` with the PI limit on and off, and past the PI (GitHub #5); every move should return OK without a timeout.  The lens moves; the file header lists what each move should look like. | TL1250 (focus) |
+| `HW_test_full_board.py` | The whole module on a real board, on Windows or Linux: the serial ports and (Linux) port permission; connecting; the board's raw firmware and serial number replies; a second program opening the port; motor init and the setup stored on the board; moves on every motor with the time each takes; the PI limit; the lowest and highest speed; the IR filter; the communication check; unplugging and reconnecting the USB cable (asked); close and reopen.  Prints PASS, FAIL, INFO, MANUAL or SKIP for each check.  `--no-prompt` asks nothing and skips the unplug test; `--report` also writes `CRA-TR-002_TheiaMCR_<version>_HWTest_<OS>_<date>.md`. | TL1250 or TL410 (`--lens`) |
 
-Run them before a release that changes motor moves, the PI limit or the board communication.
+Run them before a release that changes motor moves, the PI limit or the board communication, on each operating system
+customers use (Windows, Linux).  On Linux the port is usually `/dev/ttyUSB0` or `/dev/ttyACM0`.
 
 ### Test of the security report workflow script (cra-evidence-report.html)
 Not the unit test report: `cra-evidence-report.html` is the security report (CodeQL, Dependabot and secret-scanning
