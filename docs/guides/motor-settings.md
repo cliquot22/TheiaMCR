@@ -57,7 +57,7 @@ if ok:
 |---|---|
 | `ok` | `True` if the board returned a valid reply |
 | `motorType` | `0` stepper, `1` DC |
-| `wideFar` / `teleNear` | Limit stop used at the high (`maxSteps`) end / at the low (step 0) end |
+| `wideFar` / `teleNear` | Limit stop used at the high (`maxSteps`) end / at the low (step 0) end<br>See the specification or lens setup for PI position relative to `maxSteps`. |
 | `maxSteps`, `minSpeed`, `maxSpeed` | Values stored on the board |
 | `error` | `0`, or an [error code](../reference/python-api.md#error-codes) |
 
@@ -79,7 +79,7 @@ The motor init functions write their own values, so call `writeMotorSetup()` aft
 `MCR.MCRBoard.setCommunicationPath()` changes the board from USB to UART or I2C.
 
 > [!CAUTION]
-> This module only works over USB. After a change to UART or I2C it can't reach the board until you factory reset the board (see the operator's manual at [theiatech.com/mcr](https://theiatech.com/mcr)).
+> This module only works over USB. After a change to UART or I2C it can't reach the board until it is set back to USB protocol by a command over UART or I2C (see the operator's manual at [theiatech.com/mcr](https://theiatech.com/mcr)).
 
 ```python
 import time
