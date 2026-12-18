@@ -20,7 +20,7 @@ MCR.focus.moveRel(500)                      # toward maxSteps (far)
 MCR.zoom.moveRel(-200, correctForBL=False)  # no backlash correction
 ```
 
-The sign sets the direction. Positive steps always go toward `maxSteps`, whichever end the PI is at:
+The sign sets the direction. Positive steps always go toward `maxSteps`:
 
 | Motor | Positive steps | Negative steps |
 |---|---|---|
@@ -29,6 +29,7 @@ The sign sets the direction. Positive steps always go toward `maxSteps`, whichev
 | iris | close | open |
 
 `moveRel(0)` does nothing and returns `0`.
+The motor PI home position could be high or low.  Check the motor specifications.
 
 **Backlash correction** is on by default. When focus or zoom moves toward the PI, it goes up to 60 steps past the target and comes back, so every position is reached from the same direction. Near the PI the overshoot is shorter, so it doesn't pass the PI. Moves away from the PI, and iris moves, go straight to the target.
 
@@ -70,7 +71,7 @@ To change the speed, see [Motor settings](motor-settings.md#speed).
 
 ## Past the PI
 
-Keep `moveAbs()` targets for focus and zoom on the near side of the PI: up to `PIStep` if `PISide` is `1`, or from `PIStep` if it is `-1`.
+Keep `moveAbs()` targets for focus and zoom on the working side of the PI: up to `PIStep` if `PISide` is `1`, or from `PIStep` if it is `-1`.
 
 > [!WARNING]
 > `moveAbs()` with a target past the PI returns `0` and sets `currentStep` to the target, even with the limit on, so `currentStep` may not match the lens. The PI is outside the design range of the motors, so there should be no reason to move past it. See [Motor settings: PI limit](motor-settings.md#pi-limit).

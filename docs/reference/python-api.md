@@ -161,7 +161,7 @@ Returns the serial number, e.g. `'055-001234'`, or `''` if the board didn't repl
 setCommunicationPath(path)
 ```
 
-Changes the board's connection: `'I2C'` or `0`, `'USB'` or `1`, `'UART'` or `2`. The board restarts, which takes more than 700 ms. **With UART or I2C this module can't reach the board until it is factory reset.** Returns `True` if the command was sent (the board doesn't confirm it), or `False` for an invalid path. See [Motor settings](../guides/motor-settings.md#communication-path).
+Changes the board's connection: `'I2C'` or `0`, `'USB'` or `1`, `'UART'` or `2`. The board restarts, which takes more than 700 ms. **With UART or I2C this module can't reach the board until the board is set back to USB protocol from within UART or I2C.** Returns `True` if the command was sent (the board doesn't confirm it), or `False` for an invalid path. See [Motor settings](../guides/motor-settings.md#communication-path).
 
 ---
 

@@ -2,7 +2,7 @@
 
 The motor init functions need the lens's step counts and PI (home switch) positions. They are in the lens specification sheet.
 
-| Lens | Cameras | Focus | Zoom | Iris |
+| Lens | SN prefix | Focus | Zoom | Iris |
 |---|---|---|---|---|
 | TL1250 (-N) | TW60, TW90 | `focusInit(8390, 7959)` | `zoomInit(3227, 3119)` | `irisInit(75)` |
 | TL410 (-R) | TW50, TW80 | `focusInit(9353, 8652)` | `zoomInit(4073, 154)` | `irisInit(75)` |
