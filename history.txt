@@ -30,7 +30,7 @@
                 added unit test workflow (tests.yml)
                 added HW_test_full_board.py: hardware test of the whole module on a real board (Windows or Linux): port and
                     permissions, board replies, second program on the port, motor init, moves and timing, PI limit, speeds,
-                    IR filter, unplug and reconnect, close and reopen; --report writes a results file
+                    IR filter, unplug and reconnect, close and reopen; saves a results file
                 setCommunicationPath() docstring and docs/: after a change to UART or I2C the board is set back to USB by a
                     command over UART or I2C (was: factory reset)
                 bug: replies were read with readline(), which stops at a 0x0A data byte, e.g. the iris and IRC minimum speed
