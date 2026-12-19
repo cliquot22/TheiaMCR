@@ -69,7 +69,7 @@ of the script; `HW_test_full_board.py` takes `--port` and `--lens` (see `--help`
 | Script | What it checks | Lens |
 |---|---|---|
 | `HW_test_moveAbs_limits.py` | `moveAbs()` with the PI limit on and off, and past the PI (GitHub #5); every move should return OK without a timeout.  The lens moves; the file header lists what each move should look like. | TL1250 (focus) |
-| `HW_test_full_board.py` | The whole module on a real board, on Windows or Linux: the serial ports and (Linux) port permission; connecting; the board's raw firmware and serial number replies; a second program opening the port; motor init and the setup stored on the board; moves on every motor with the time each takes; the PI limit; the lowest and highest speed; the IR filter; the communication check; unplugging and reconnecting the USB cable (asked); close and reopen.  Prints PASS, FAIL, INFO, MANUAL or SKIP for each check.  `--no-prompt` asks nothing and skips the unplug test; `--report` also writes `CRA-TR-002_TheiaMCR_<version>_HWTest_<OS>_<date>.md`. | TL1250 or TL410 (`--lens`) |
+| `HW_test_full_board.py` | The whole module on a real board, on Windows or Linux: the serial ports and (Linux) port permission; connecting; the board's raw firmware and serial number replies; a second program opening the port; motor init and the setup stored on the board; moves on every motor with the time each takes; the PI limit; the lowest and highest speed; the IR filter; the communication check; unplugging and reconnecting the USB cable (asked); close and reopen.  Prints PASS, FAIL, INFO, MANUAL or SKIP for each check.  `--no-prompt` asks nothing and skips the unplug test.  The results are saved as `CRA-TR-002_TheiaMCR_<version>_HWTest_<OS>_<date>.md` in `tests/`: automatically when all checks pass; when a check fails it asks whether to save them (with `--no-prompt` they are saved). | TL1250 or TL410 (`--lens`) |
 
 Run them before a release that changes motor moves, the PI limit or the board communication, on each operating system
 customers use (Windows, Linux).  On Linux the port is usually `/dev/ttyUSB0` or `/dev/ttyACM0`.
@@ -106,10 +106,10 @@ terminal connected with `ssh user@linuxhost`).  The repository is public, so it 
    If `dialout` is missing, run `sudo usermod -aG dialout $USER`, then log out of SSH and log in again.
 5. **Run the test** (in a new SSH session, run `source .venv/bin/activate` again first):
    ```bash
-   python tests/HW_test_full_board.py --port /dev/ttyUSB0 --lens TL1250 --report
+   python tests/HW_test_full_board.py --port /dev/ttyUSB0 --lens TL1250
    ```
    The questions work over SSH.  The unplug test needs someone at the Linux machine to unplug and replug the cable;
-   otherwise add `--no-prompt`.  The report is written to `tests/` in the clone, e.g.
+   otherwise add `--no-prompt`.  The report is saved in `tests/` in the clone (asked first if a check failed), e.g.
    `TheiaMCR_test_hw/tests/CRA-TR-002_TheiaMCR_v3.5.4_HWTest_Linux_<date>.md`.
 
 **Copying the report back to Windows.**  `scp` comes with Windows 10 and 11.  Open a **local** PowerShell (not the
@@ -200,6 +200,7 @@ of https://pypi.org/manage/account/two-factor/ to the evidence folder; with all 
 | `test_backlash_and_error_list.py` | 8 | `moveRel()` backlash correction with the PI at the high or low end and the PI limit on or off, and never past the limit; the error list keeps the last 100 errors | none (function) |
 | `test_issue5_limits_and_retry.py` | 10 | GitHub #5: `moveAbs()` and `home()` turn the PI limit on for the 0x73 move (also after `setRespectLimits(False)` and for targets past the PI); a failed absolute move is retried after the port is reopened, a relative move is never repeated; motor init turns the limit on again; the default `homingSpeed=-1` logs a warning and uses the default speed | PY-11 (defined state) |
 | `test_move_reply.py` | 5 | A move only counts as done when the board replies exactly `74 00 0D`; an echoed command byte, an error or other status, or a reply of the wrong length is a failed move (step count unchanged; an absolute move is retried once, a relative move is not) | PY-03 |
+| `test_reply_length.py` | 8 | Each reply is read by its expected length, so a `0x0A` or `0x0D` data byte (e.g. the iris and IRC minimum speed of 10) doesn't cut it short; old bytes in the buffer are discarded before a command; a short error reply fails cleanly | PY-03 |
 | `test_docs.py` | 5 | The documentation matches the module: the Python examples in `docs/` and the README run against the simulated board, documented signatures match, every public function has a complete docstring and is in the API reference, links work | none (documentation) |
 
 `mock_mcr_board.py` is not a test file.  It is the simulated board used by the newer tests: it replies to each

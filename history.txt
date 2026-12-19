@@ -30,9 +30,16 @@
                 added unit test workflow (tests.yml)
                 added HW_test_full_board.py: hardware test of the whole module on a real board (Windows or Linux): port and
                     permissions, board replies, second program on the port, motor init, moves and timing, PI limit, speeds,
-                    IR filter, unplug and reconnect, close and reopen; --report writes a results file
+                    IR filter, unplug and reconnect, close and reopen; saves a results file
                 setCommunicationPath() docstring and docs/: after a change to UART or I2C the board is set back to USB by a
                     command over UART or I2C (was: factory reset)
+                bug: replies were read with readline(), which stops at a 0x0A data byte, e.g. the iris and IRC minimum speed
+                    of 10 in the 0x67 reply.  readMotorSetup() for the iris and IRC failed, and the rest of the reply was
+                    read as the start of the next reply.  Replies are now read by their length (MCR_REPLY_LENGTHS: moves 3,
+                    0x63 3, 0x67 12, 0x76 7, 0x79 8 bytes; other commands up to 0x0D) and old bytes in the buffer are discarded
+                    before each command.  Found with HW_test_full_board.py; tests in test_reply_length.py
+                bug: irisInit() stored the IRC speed range (10-1000 pps) on the board instead of the iris range (10-200 pps)
+                HW_test_full_board.py saves its report automatically when all checks pass, and asks when a check failed
                 PyPI Documentation link points to docs/; mkdocs.yml to build the pages as a website (not published)
     v.3.5.3 261102 logging changes for the CRA logging review (PY-13):
                 bug: errList logged to the root logger, so the first error added a console handler to the calling program's root logger

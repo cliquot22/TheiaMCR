@@ -23,7 +23,8 @@ class TestErrorPropagation(unittest.TestCase):
         self.mock_serial = MagicMock(spec=serial.Serial)
         type(self.mock_serial).in_waiting = PropertyMock(return_value=3)
         self.mock_serial.is_open = True
-        self.mock_serial.readline.return_value = bytearray([0x76, 0x00, 0x0D])
+        self.mock_serial.read.return_value = bytearray([0x76, 0x00, 0x0D])
+        self.mock_serial.read_until.return_value = bytearray([0x76, 0x00, 0x0D])
         
         # Create MCRControl instance with mocked serial
         with patch('serial.Serial', return_value=self.mock_serial):
@@ -370,7 +371,8 @@ class TestSerialPortFailure(unittest.TestCase):
         self.mock_serial = MagicMock(spec=serial.Serial)
         type(self.mock_serial).in_waiting = PropertyMock(return_value=3)
         self.mock_serial.is_open = True
-        self.mock_serial.readline.return_value = bytearray([0x76, 0x00, 0x0D])
+        self.mock_serial.read.return_value = bytearray([0x76, 0x00, 0x0D])
+        self.mock_serial.read_until.return_value = bytearray([0x76, 0x00, 0x0D])
         
         with patch('serial.Serial', return_value=self.mock_serial):
             with patch.object(mcr.MCRControl.controllerClass, 'readFWRevision', return_value='5.1.2.3.4'):

@@ -40,7 +40,10 @@ Run from the project folder with the board connected:
     python tests/HW_test_full_board.py                              default port, TL1250 lens, asks before the unplug test
     python tests/HW_test_full_board.py --port /dev/ttyUSB0 --lens TL410
     python tests/HW_test_full_board.py --no-prompt                   no questions: skips the unplug test and visual checks
-    python tests/HW_test_full_board.py --report                      also writes a Markdown report (see --help)
+
+At the end the results are saved as a Markdown report, CRA-TR-002_TheiaMCR_<version>_HWTest_<OS>_<date>.md in tests/
+(or --out): automatically if all checks passed; if a check failed you are asked whether to save it (with --no-prompt
+it is saved).
 
 This needs a real board and moves the lens, so it is a hardware test, not a unit test: the file name starts with
 HW_ so run_all_tests.py, unittest discovery and pytest don't run it.
@@ -190,9 +193,8 @@ def main():
     parser.add_argument('--lens', default='TL1250', choices=sorted(LENSES), help='lens type (default TL1250)')
     parser.add_argument('--no-prompt', action='store_true', help='ask nothing: skip the unplug test and visual checks')
     parser.add_argument('--verbose', action='store_true', help='log every command sent to the board and its reply')
-    parser.add_argument('--report', action='store_true',
-                        help='also write CRA-TR-002_TheiaMCR_<version>_HWTest_<OS>_<date>.md (in --out)')
-    parser.add_argument('--out', default=TESTS_DIR, help='folder for the report (default: tests/)')
+    parser.add_argument('--out', default=TESTS_DIR,
+                        help='folder for the report CRA-TR-002_TheiaMCR_<version>_HWTest_<OS>_<date>.md (default: tests/)')
     args = parser.parse_args()
     lens = LENSES[args.lens]
     R = Results()
@@ -386,9 +388,13 @@ def finish(R, args, osName, started, board):
     if err.finalError:
         print(f'{len(err.finalError)} errors were saved in the error list (expected during the unplug test):')
         err.printErrorListToLog()
-    if args.report:
+    # all passed: save the report; a check failed: ask (with --no-prompt it is saved so the result isn't lost)
+    save = True if not failed else ask(args, 'A check failed. Save the report?')
+    if save is False:
+        print('Report not saved.')
+    else:
         path = writeReport(R, args, osName, started, board, summary, failed)
-        print(f'Report written: {path}')
+        print(f'Report saved: {path}')
     return 1 if failed else 0
 
 
