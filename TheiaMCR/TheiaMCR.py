@@ -57,6 +57,7 @@ MCR_MOVE_DONE_REPLY = bytes([0x74, 0x00, 0x0D])     # board reply when a move (0
 # can be 0x0A or 0x0D (e.g. a speed of 10).  Replies to other commands are read up to the first 0x0D.
 MCR_REPLY_LENGTHS = {
     0x62: 3, 0x66: 3, 0x73: 3,      # moves: 74 00 0D
+    0x63: 3,                        # write motor setup: 63 00 0D (00 success, 01 wrong motor ID)
     0x67: 12,                       # read motor setup
     0x76: 7,                        # firmware revision
     0x79: 8,                        # board serial number
@@ -723,6 +724,7 @@ class MCRControl():
             else:
                 self.currentSpeed = MCR_IRC_DEFAULT_SPEED
                 self.homingSpeed = MCR_IRC_DEFAULT_SPEED
+                speedRange = 2      # IRC: 10-1000 pps (speedRange 0 is the iris range)
 
             # initialize the motor control board instance for sending the commands
             self.MCRBoard = MCRControl.controllerClass(parent=self.parent)
@@ -1250,7 +1252,7 @@ class MCRControl():
             ### input: 
             - steps: max number of steps
             - pi: pi step number
-            - speedRange: 0: slow speed range 10-200 pps (iris) | 1: fast speed range 100-1500 pps (focus/zoom)
+            - speedRange: 0: slow speed range 10-200 pps (iris) | 1: fast speed range 100-1500 pps (focus/zoom) | other: 10-1000 pps (IRC)
             ### return: 
             [success]
             '''
@@ -1272,7 +1274,7 @@ class MCRControl():
                 cmd[8] = 0x64
                 cmd[9] = 0x05
                 cmd[10] = 0xDC
-            elif speedRange == 2:
+            elif speedRange == 0:
                 # iris motor speed range.  min (10) and max (200) speeds
                 cmd[7] = 0
                 cmd[8] = 0x0A

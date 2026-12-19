@@ -24,13 +24,13 @@ class TestReplyLength(unittest.TestCase):
         err.clearErrorList()
 
     def test_reply_lengths(self):
-        self.assertEqual(REPLY_LENGTHS, {0x62: 3, 0x66: 3, 0x73: 3, 0x67: 12, 0x76: 7, 0x79: 8})
+        self.assertEqual(REPLY_LENGTHS, {0x62: 3, 0x66: 3, 0x73: 3, 0x63: 3, 0x67: 12, 0x76: 7, 0x79: 8})
 
     def test_iris_setup_with_0x0A_byte(self):
-        # the iris setup written by irisInit() has a speed range of 10-1000, as read from the real board
-        # (67 03 00 00 00 00 4b 00 0a 03 e8 0d): the minimum speed is 00 0A
+        # the iris setup written by irisInit() has a speed range of 10-200: the minimum speed is 00 0A
+        # (before v3.5.4 irisInit() wrote the IRC range 10-1000: 67 03 00 00 00 00 4b 00 0a 03 e8 0d on the real board)
         self.assertTrue(self.MCR.irisInit(75, move=False))
-        self.assertEqual(self.MCR.iris.readMotorSetup(), (True, 0, False, False, 75, 10, 1000, err.ERR_OK))
+        self.assertEqual(self.MCR.iris.readMotorSetup(), (True, 0, False, False, 75, 10, 200, err.ERR_OK))
 
     def test_IRC_setup_with_0x0A_byte(self):
         # IRC: DC motor, speed range 10-1000
