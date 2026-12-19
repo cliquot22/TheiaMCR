@@ -63,13 +63,66 @@ The unit tests never use a real board.  Scripts named `HW_test_*.py` in `tests/`
 and lens, so they are not part of the suite: `run_all_tests.py` and unittest discovery only run files starting with
 `test_`, and pytest only files starting with `test_` or ending in `_test.py`.  Keep the `HW_` prefix for any new
 hardware script, or the unit test run would try to open the port.
-Set the `PORT` at the top of the script, connect the board, and run it from the project folder:
+Connect the board and run them from the project folder.  `HW_test_moveAbs_limits.py` uses the `PORT` set at the top
+of the script; `HW_test_full_board.py` takes `--port` and `--lens` (see `--help`).
 
 | Script | What it checks | Lens |
 |---|---|---|
 | `HW_test_moveAbs_limits.py` | `moveAbs()` with the PI limit on and off, and past the PI (GitHub #5); every move should return OK without a timeout.  The lens moves; the file header lists what each move should look like. | TL1250 (focus) |
+| `HW_test_full_board.py` | The whole module on a real board, on Windows or Linux: the serial ports and (Linux) port permission; connecting; the board's raw firmware and serial number replies; a second program opening the port; motor init and the setup stored on the board; moves on every motor with the time each takes; the PI limit; the lowest and highest speed; the IR filter; the communication check; unplugging and reconnecting the USB cable (asked); close and reopen.  Prints PASS, FAIL, INFO, MANUAL or SKIP for each check.  `--no-prompt` asks nothing and skips the unplug test; `--report` also writes `CRA-TR-002_TheiaMCR_<version>_HWTest_<OS>_<date>.md`. | TL1250 or TL410 (`--lens`) |
 
-Run them before a release that changes motor moves, the PI limit or the board communication.
+Run them before a release that changes motor moves, the PI limit or the board communication, on each operating system
+customers use (Windows, Linux).  On Linux the port is usually `/dev/ttyUSB0` or `/dev/ttyACM0`.
+
+#### Running the hardware tests on a Linux machine over SSH
+The board is plugged into the Linux machine; the commands below are typed in the SSH terminal (for example the VS Code
+terminal connected with `ssh user@linuxhost`).  The repository is public, so it can be cloned without a login.
+
+1. **Clone the code to test** into its own folder (here `TheiaMCR_test_hw`; it must not exist yet, or be empty).  Use
+   `--branch main` for a release, or the branch of a pull request to test that pull request (shown at the top of the
+   pull request page, e.g. `claude/hw-full-board-test`):
+   ```bash
+   git clone --branch main https://github.com/cliquot22/TheiaMCR.git TheiaMCR_test_hw
+   cd TheiaMCR_test_hw
+   ```
+2. **Check that it is the right code:**
+   ```bash
+   git branch --show-current     # the branch you cloned
+   git log --oneline -1          # must match the newest commit on GitHub (branch page, or the pull request's Commits tab)
+   ```
+   If the branch changes on GitHub later, run `git pull` in this folder to get the update.
+3. **Set up Python** (3.10 or later; TheiaMCR only needs pyserial).  If `venv` is missing on Debian or Ubuntu, install
+   it with `sudo apt install python3-venv`:
+   ```bash
+   python3 -m venv .venv
+   source .venv/bin/activate
+   pip install pyserial
+   ```
+4. **Find the port and check the permission:**
+   ```bash
+   ls /dev/ttyUSB* /dev/ttyACM*
+   groups                        # must include 'dialout'
+   ```
+   If `dialout` is missing, run `sudo usermod -aG dialout $USER`, then log out of SSH and log in again.
+5. **Run the test** (in a new SSH session, run `source .venv/bin/activate` again first):
+   ```bash
+   python tests/HW_test_full_board.py --port /dev/ttyUSB0 --lens TL1250 --report
+   ```
+   The questions work over SSH.  The unplug test needs someone at the Linux machine to unplug and replug the cable;
+   otherwise add `--no-prompt`.  The report is written to `tests/` in the clone, e.g.
+   `TheiaMCR_test_hw/tests/CRA-TR-002_TheiaMCR_v3.5.4_HWTest_Linux_<date>.md`.
+
+**Copying the report back to Windows.**  `scp` comes with Windows 10 and 11.  Open a **local** PowerShell (not the
+SSH session) and copy the file to where you keep it, e.g. the CRA evidence folder (the path in quotes because of the
+spaces):
+```powershell
+scp "user@linuxhost:TheiaMCR_test_hw/tests/CRA-TR-002_*_HWTest_Linux_*.md" "<evidence folder>"
+```
+Use the same `user@linuxhost` as for `ssh`; the path after the `:` starts in the Linux user's home folder.  It asks for
+the Linux password unless you log in with an SSH key.  To check the file name first, run `ls TheiaMCR_test_hw/tests/*HWTest*`
+in the SSH session.
+
+When you no longer need the clone, delete it on the Linux machine with `rm -rf ~/TheiaMCR_test_hw`.
 
 ### Test of the security report workflow script (cra-evidence-report.html)
 Not the unit test report: `cra-evidence-report.html` is the security report (CodeQL, Dependabot and secret-scanning
