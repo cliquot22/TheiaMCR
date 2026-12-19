@@ -30,6 +30,7 @@ class FakeMCRBoard:
         self.fwReply = fwReply          # None: the board does not reply to the firmware version request
         self.written = []               # every command written, as bytes
         self._pending = b''
+        self.setups = {}                # motor setup written with 0x63, by motor ID (returned by 0x67)
         self.is_open = True
         self.connected = True           # False: the USB cable is unplugged, port access raises SerialException
         self.unplugAfterNextWrite = False   # True: the cable is unplugged after the next command is written (mid-command)
@@ -49,10 +50,24 @@ class FakeMCRBoard:
             self.unplug()
         return len(cmd)
 
-    def readline(self):
+    def read(self, size=1):
+        # like pyserial: up to size bytes; the rest stays in the buffer
         self._checkConnected()
-        reply, self._pending = self._pending, b''
-        return bytearray(reply)
+        reply, self._pending = self._pending[:size], self._pending[size:]
+        return reply
+
+    def read_until(self, expected=b'\n', size=None):
+        # like pyserial: up to and including the first expected byte(s)
+        self._checkConnected()
+        end = self._pending.find(expected)
+        n = len(self._pending) if end < 0 else end + len(expected)
+        if size is not None:
+            n = min(n, size)
+        return self.read(n)
+
+    def readline(self):
+        # like pyserial: stops at the first 0x0A byte, even inside the data
+        return self.read_until(b'\n')
 
     def flush(self): pass
     def reset_input_buffer(self): self._pending = b''
@@ -63,9 +78,14 @@ class FakeMCRBoard:
         code = cmd[0]
         if code == 0x76:
             return self.fwReply or b''
+        if code == 0x63 and len(cmd) == 12:
+            self.setups[cmd[1]] = cmd[2:11]     # type, stops, max steps, min speed, max speed
+            return bytes([code, 0x00, 0x0D])
         if code == 0x67:
-            # read motor setup: stepper, wide/far stop, max steps 8390, speeds 100-1500
-            return bytes([0x67, cmd[1], 0x00, 0x01, 0x00, 0x20, 0xC6, 0x00, 0x64, 0x05, 0xDC, 0x0D])
+            # read motor setup: what 0x63 wrote for this motor, otherwise stepper, wide/far stop, max steps 8390,
+            # speeds 100-1500.  The iris and IRC setups have a minimum speed of 10 (a 0x0A data byte), as on the real board
+            stored = self.setups.get(cmd[1], bytes([0x00, 0x01, 0x00, 0x20, 0xC6, 0x00, 0x64, 0x05, 0xDC]))
+            return bytes([0x67, cmd[1]]) + bytes(stored) + bytes([0x0D])
         if code == 0x79:
             return bytes([0x79, 0x05, 0x50, 0x00, 0x00, 0x80, 0x95, 0x0D])
         if code == 0x6B:

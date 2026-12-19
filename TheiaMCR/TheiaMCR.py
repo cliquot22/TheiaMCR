@@ -53,6 +53,14 @@ MCR_BACKLASH_OVERSHOOT = 60           # used to remove lens backlash, this shoul
 MCR_HARDSTOP_TOLERANCE = 200          # additional move amount to be sure to pass home position from hard stop (works best to prevent motor reversing if >100 steps)
 MCR_MOVE_REST_TIME = 0.010            # (s) rest time between moves
 MCR_MOVE_DONE_REPLY = bytes([0x74, 0x00, 0x0D])     # board reply when a move (0x62, 0x66, 0x73) is done; anything else is a failed move
+# reply length (bytes, including the 0x0D end byte) for each command.  The reply is read by its length because data bytes
+# can be 0x0A or 0x0D (e.g. a speed of 10).  Replies to other commands are read up to the first 0x0D.
+MCR_REPLY_LENGTHS = {
+    0x62: 3, 0x66: 3, 0x73: 3,      # moves: 74 00 0D
+    0x67: 12,                       # read motor setup
+    0x76: 7,                        # firmware revision
+    0x79: 8,                        # board serial number
+}
 
 ##### unhandled exception handlier ###############################
 _previousExceptHook = sys.excepthook
@@ -1870,6 +1878,8 @@ class MCRControl():
             # send the string
             if MCRControl.communicationDebugLevel: MCRControl.log.debug("   -> {}".format(":".join("{:02x}".format(c) for c in cmd)))
             try:
+                # discard any bytes left from an earlier reply so they can't be read as the reply to this command
+                self.parent.serialPort.reset_input_buffer()
                 self.parent.serialPort.write(cmd)
             except (serial.SerialException, AttributeError) as e:
                 MCRControl.log.error("Serial port not open ({})".format(e))
@@ -1906,8 +1916,14 @@ class MCRControl():
                 # Wait until there is data waiting in the serial buffer
                 try:
                     if (self.parent.serialPort.in_waiting > 0):
-                        # Read data out of the buffer until a carraige return / new line is found or until 12 bytes are read
-                        response = self.parent.serialPort.readline()
+                        # Read the expected number of bytes for this command (pyserial waits up to the port timeout for
+                        # all of them).  readline() is not used: it stops at a 0x0A data byte and leaves the rest of the
+                        # reply in the buffer.  Other commands are read up to the 0x0D end byte.
+                        replyLength = MCR_REPLY_LENGTHS.get(cmd[0])
+                        if replyLength:
+                            response = bytearray(self.parent.serialPort.read(replyLength))
+                        else:
+                            response = bytearray(self.parent.serialPort.read_until(b'\r'))
                         readSuccess = True
                         break
                 except serial.SerialException as e:
