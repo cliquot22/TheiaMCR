@@ -721,10 +721,11 @@ class MCRControl():
                 res = self.setHomingSpeed(homingSpeed)
                 if res != err.ERR_OK:
                     self.homingSpeed = MCR_IRIS_DEFAULT_SPEED
+                speedRange = 0
             else:
                 self.currentSpeed = MCR_IRC_DEFAULT_SPEED
                 self.homingSpeed = MCR_IRC_DEFAULT_SPEED
-                speedRange = 2      # IRC: 10-1000 pps (speedRange 0 is the iris range)
+                speedRange = 2 
 
             # initialize the motor control board instance for sending the commands
             self.MCRBoard = MCRControl.controllerClass(parent=self.parent)
@@ -1252,7 +1253,7 @@ class MCRControl():
             ### input: 
             - steps: max number of steps
             - pi: pi step number
-            - speedRange: 0: slow speed range 10-200 pps (iris) | 1: fast speed range 100-1500 pps (focus/zoom) | other: 10-1000 pps (IRC)
+            - speedRange: 0: slow speed range 10-200 pps (iris) | 1: fast speed range 100-1500 pps (focus/zoom) | 2: 10-1000 pps (IRC)
             ### return: 
             [success]
             '''
